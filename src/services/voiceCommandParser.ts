@@ -196,7 +196,7 @@ function cleanTaskTitle(raw: string): string {
       ''
     )
     .replace(
-      /^(?:add\s+(?:a\s+)?task(?:\s+to)?|create\s+(?:a\s+)?task(?:\s+to)?|remind\s+me\s+(?:\d+\s*(?:m|min|mins|minute|minutes)\s+before\s+(?:\d{1,2}(?::\d{2})?\s*(?:a\s*m|p\s*m)\s+)?)?(?:to)?|schedule(?:\s+a)?|new\s+task)\s+/i,
+      /^(?:add\s+(?:a\s+)?task(?:\s+to)?|create\s+(?:a\s+)?task(?:\s+to)?|remind\s+me\s+(?:\d+\s*(?:m|min|mins|minute|minutes)\s+before\s+(?:\d{1,2}(?::\d{2})?(?:\s*(?:a\s*m|p\s*m))?\s+)?)?(?:to)?|schedule(?:\s+a)?|new\s+task)\s+/i,
       ''
     )
     .replace(/\b(?:high|medium|low|urgent|important)\s+priority\b/gi, '')

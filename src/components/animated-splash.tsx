@@ -42,9 +42,9 @@ export function AnimatedSplash({ onFinish }: { onFinish: () => void }) {
       <Animated.View style={[styles.center, logoStyle]}>
         <AppLogo size={96} />
         <View style={styles.textBlock}>
-          <Text style={[Typography.display, { color: theme.text }]}>VoiceCue</Text>
+          <Text style={[Typography.display, { color: theme.text }]}>AuraTask</Text>
           <Text style={[Typography.caption, { color: theme.textSecondary }]}>
-            Your Voice-First Task Assistant
+            Speak it. Get reminded.
           </Text>
         </View>
       </Animated.View>

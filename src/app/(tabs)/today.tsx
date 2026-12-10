@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarModal } from '@/components/calendar-modal';
 import { DeleteTaskModal } from '@/components/delete-task-modal';
+import { EditTaskModal } from '@/components/edit-task-modal';
 import { TaskCard } from '@/components/task-card';
 import { Avatar, Card, Chip, EmptyState, TaskListSkeleton } from '@/components/ui';
 import { Radius, Spacing, Typography } from '@/constants/theme';
@@ -23,11 +24,12 @@ export default function TodayScreen() {
   const router = useRouter();
   const { contentMaxWidth, horizontalPadding, isTablet } = useResponsive();
   const { user } = useAuth();
-  const { tasks, isLoading, setTaskStatus, setEditingTask, deleteTask } = useTasks();
+  const { tasks, isLoading, setTaskStatus, updateTask, deleteTask } = useTasks();
   const [filter, setFilter] = useState<FilterTab>('all');
   const todayISO = getTodayISO();
   const [selectedDate, setSelectedDate] = useState<string>(todayISO);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [editingLocalTask, setEditingLocalTask] = useState<(typeof tasks)[number] | null>(null);
   const [deletingTask, setDeletingTask] = useState<(typeof tasks)[number] | null>(null);
 
   const isViewingToday = selectedDate === todayISO;
@@ -64,8 +66,7 @@ export default function TodayScreen() {
   }, [selectedDate]);
 
   const handleOpenTask = (task: (typeof tasks)[number]) => {
-    setEditingTask(task);
-    router.replace('/(tabs)/add');
+    setEditingLocalTask(task);
   };
 
   const handleStatusChange = (id: string, status: TaskStatus) => {
@@ -226,6 +227,14 @@ export default function TodayScreen() {
         markedDates={markedDates}
         onSelectDate={(dateISO) => setSelectedDate(dateISO)}
         onClose={() => setCalendarOpen(false)}
+      />
+
+      <EditTaskModal
+        task={editingLocalTask}
+        onSave={(id, updates) => {
+          void updateTask(id, updates);
+        }}
+        onClose={() => setEditingLocalTask(null)}
       />
 
       <DeleteTaskModal

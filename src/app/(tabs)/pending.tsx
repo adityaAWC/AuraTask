@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DeleteTaskModal } from '@/components/delete-task-modal';
+import { EditTaskModal } from '@/components/edit-task-modal';
 import { ExtendTaskModal } from '@/components/extend-task-modal';
 import { TaskCard } from '@/components/task-card';
 import { Chip, EmptyState, TaskListSkeleton } from '@/components/ui';
@@ -27,12 +28,13 @@ export default function PendingScreen() {
     setTaskStatus,
     extendTask,
     splitTaskIntoSubtasks,
-    setEditingTask,
+    updateTask,
     deleteTask,
   } = useTasks();
 
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
   const [extendingTask, setExtendingTask] = useState<ReturnType<typeof getPendingOverdueTasks>[number] | null>(null);
+  const [editingLocalTask, setEditingLocalTask] = useState<ReturnType<typeof getPendingOverdueTasks>[number] | null>(null);
   const [deletingTask, setDeletingTask] = useState<ReturnType<typeof getPendingOverdueTasks>[number] | null>(null);
 
   const overdueTasks = useMemo(() => {
@@ -42,8 +44,7 @@ export default function PendingScreen() {
   }, [tasks, priorityFilter]);
 
   const handleOpenTask = (task: (typeof tasks)[number]) => {
-    setEditingTask(task);
-    router.replace('/(tabs)/add');
+    setEditingLocalTask(task);
   };
 
   const handleStatusChange = (id: string, status: TaskStatus) => {
@@ -90,7 +91,7 @@ export default function PendingScreen() {
             onPress={() => setPriorityFilter('all')}
           />
           <Chip
-            label="High"
+            label="Critical"
             selected={priorityFilter === 'high'}
             color={priorityFilter === 'high' ? theme.priority.high.color : undefined}
             backgroundColor={priorityFilter === 'high' ? theme.priority.high.bg : undefined}
@@ -161,6 +162,14 @@ export default function PendingScreen() {
         onDrop={(id) => {
           void setTaskStatus(id, 'dropped');
         }}
+      />
+
+      <EditTaskModal
+        task={editingLocalTask}
+        onSave={(id, updates) => {
+          void updateTask(id, updates);
+        }}
+        onClose={() => setEditingLocalTask(null)}
       />
 
       <DeleteTaskModal

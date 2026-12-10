@@ -10,7 +10,7 @@ import {
 import { Priority, Task } from '@/types';
 import { formatDateISO } from '@/utils/task-rules';
 
-const GEMINI_KEY_STORAGE = 'voicecue_gemini_api_key';
+const GEMINI_KEY_STORAGE = 'AuraTask_gemini_api_key';
 let cachedUserApiKey: string | null = null;
 
 export type AiResolution = {
@@ -22,14 +22,14 @@ export type AiResolution = {
 
 type GeminiJsonShape = {
   type?:
-    | 'create'
-    | 'update'
-    | 'done'
-    | 'extend'
-    | 'drop'
-    | 'list_today'
-    | 'list_pending'
-    | 'unknown';
+  | 'create'
+  | 'update'
+  | 'done'
+  | 'extend'
+  | 'drop'
+  | 'list_today'
+  | 'list_pending'
+  | 'unknown';
   title?: string;
   query?: string;
   newTitle?: string;
@@ -105,7 +105,7 @@ export const aiService = {
       .map((m) => `${m.sender === 'user' ? 'User' : 'Assistant'}: ${m.text}`)
       .join('\n');
 
-    const prompt = `You are VoiceCue, a concise, human-like English voice assistant inside a To-Do Reminder app.
+    const prompt = `You are AuraTask, a concise, human-like English voice assistant inside a To-Do Reminder app.
 Current local date: ${todayISO}, current time: ${timeNow}.
 Existing tasks:
 ${taskContext || '(none)'}

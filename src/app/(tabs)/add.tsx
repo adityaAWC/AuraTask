@@ -422,8 +422,6 @@ export default function VoiceAssistantScreen() {
     tasks,
     pendingWakeCommand,
     setPendingWakeCommand,
-    editingTask,
-    setEditingTask,
     createTask,
     updateTask,
     setTaskStatus,
@@ -441,7 +439,6 @@ export default function VoiceAssistantScreen() {
   const [chatInput, setChatInput] = useState('');
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [draft, setDraft] = useState<TaskDraft | null>(null);
-  const [activeEditTask, setActiveEditTask] = useState<Task | null>(null);
   const [isThinking, setIsThinking] = useState(false);
   const geminiEnabled = aiService.isGeminiConfigured();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -452,7 +449,6 @@ export default function VoiceAssistantScreen() {
       return () => {
         setMessages([]);
         setDraft(null);
-        setActiveEditTask(null);
         setChatInput('');
       };
     }, [])
@@ -533,90 +529,6 @@ export default function VoiceAssistantScreen() {
       appendMessage({ sender: 'user', text: transcript });
       const lower = transcript.trim().toLowerCase();
 
-      if (activeEditTask) {
-        if (/\b(cancel|stop|nevermind|never mind|abort)\b/.test(lower)) {
-          setActiveEditTask(null);
-          appendMessage(
-            { sender: 'assistant', text: 'Cancelled editing. What would you like to do next?' },
-            true
-          );
-          return;
-        }
-
-        if (/\b(delete|remove|drop)\b/.test(lower)) {
-          const deletedTitle = activeEditTask.title;
-          await deleteTask(activeEditTask.id);
-          setActiveEditTask(null);
-          appendMessage(
-            { sender: 'assistant', text: `Deleted "${deletedTitle}" and cancelled its reminders.` },
-            true
-          );
-          return;
-        }
-
-        setIsThinking(true);
-        const { command: editCmd } = await aiService.interpretVoiceCommand(
-          `update ${activeEditTask.title} ${transcript}`,
-          tasks
-        );
-        setIsThinking(false);
-
-        if (editCmd.type === 'update') {
-          const updates: {
-            title?: string;
-            priority?: Priority;
-            due_date?: string;
-            deadline_time?: string;
-            reminder_interval_minutes?: number;
-          } = {};
-          if (editCmd.newTitle) updates.title = editCmd.newTitle;
-          if (editCmd.priority) updates.priority = editCmd.priority;
-          if (editCmd.due_date) updates.due_date = editCmd.due_date;
-          if (editCmd.deadline_time) updates.deadline_time = editCmd.deadline_time;
-          if (editCmd.reminder_interval_minutes !== undefined) {
-            updates.reminder_interval_minutes = editCmd.reminder_interval_minutes;
-          }
-
-          if (Object.keys(updates).length > 0) {
-            await updateTask(activeEditTask.id, updates);
-            const changedSummary = [
-              updates.title ? `title to "${updates.title}"` : null,
-              updates.priority ? `${updates.priority} priority` : null,
-              updates.due_date ? `date ${updates.due_date}` : null,
-              updates.deadline_time ? `time ${updates.deadline_time}` : null,
-              updates.reminder_interval_minutes !== undefined
-                ? updates.reminder_interval_minutes === 0
-                  ? 'no reminder'
-                  : `reminder every ${updates.reminder_interval_minutes} min`
-                : null,
-            ]
-              .filter(Boolean)
-              .join(', ');
-
-            const editedTitle = activeEditTask.title;
-            setActiveEditTask(null);
-            appendMessage(
-              {
-                sender: 'assistant',
-                text: `Updated "${editedTitle}": ${changedSummary}.`,
-              },
-              true
-            );
-            return;
-          }
-        }
-
-        appendMessage(
-          {
-            sender: 'assistant',
-            text: 'Tell me what to change — for example: "reminder every 5 minutes", "high priority", "tomorrow at 6 pm", or "rename to ...".',
-          },
-          true,
-          () => autoListenRef.current()
-        );
-        return;
-      }
-
       if (draft) {
         if (/\b(cancel|stop|nevermind|never mind|abort)\b/.test(lower)) {
           setDraft(null);
@@ -695,41 +607,13 @@ export default function VoiceAssistantScreen() {
         }
 
         case 'create': {
-          const allScheduleGiven =
-            cmd.hasExplicitDate && cmd.hasExplicitTime && cmd.hasExplicitInterval;
-          const initialDraft: Omit<TaskDraft, 'step'> = {
+          await finalizeTaskCreation({
             title: cmd.title,
-            due_date: cmd.hasExplicitDate ? cmd.due_date : undefined,
-            deadline_time: cmd.hasExplicitTime ? cmd.deadline_time : undefined,
-            priority:
-              cmd.hasExplicitPriority || allScheduleGiven
-                ? cmd.priority
-                : undefined,
-            reminder_interval_minutes: cmd.hasExplicitInterval
-              ? cmd.reminder_interval_minutes
-              : undefined,
-          };
-
-          const missingStep = getNextMissingStep(initialDraft);
-          if (!missingStep) {
-            await finalizeTaskCreation({
-              title: cmd.title,
-              due_date: cmd.due_date,
-              deadline_time: cmd.deadline_time,
-              priority: cmd.priority,
-              reminder_interval_minutes: cmd.reminder_interval_minutes,
-            });
-          } else {
-            setDraft({ ...initialDraft, step: missingStep });
-            appendMessage(
-              {
-                sender: 'assistant',
-                text: getPromptForStep(cmd.title, missingStep),
-              },
-              true,
-              () => autoListenRef.current()
-            );
-          }
+            due_date: cmd.due_date,
+            deadline_time: cmd.deadline_time,
+            priority: cmd.priority,
+            reminder_interval_minutes: cmd.reminder_interval_minutes,
+          });
           break;
         }
 
@@ -938,7 +822,6 @@ export default function VoiceAssistantScreen() {
       }
     },
     [
-      activeEditTask,
       appendMessage,
       deleteTask,
       draft,
@@ -953,9 +836,6 @@ export default function VoiceAssistantScreen() {
   );
 
   const activeQuickPhrases = useMemo(() => {
-    if (activeEditTask) {
-      return ['Every 5 min', 'Every 15 min', 'High priority', 'Tomorrow at 6 PM', 'Delete task', 'Cancel'];
-    }
     if (!draft) return SAMPLE_VOICE_COMMANDS;
     switch (draft.step) {
       case 'due_date':
@@ -963,11 +843,11 @@ export default function VoiceAssistantScreen() {
       case 'deadline_time':
         return ['In 5 minutes', '9:00 AM', '12:00 PM', '3:00 PM', '6:00 PM', 'Cancel'];
       case 'priority':
-        return ['High', 'Medium', 'Low', 'Cancel'];
+        return ['Critical', 'Medium', 'Low', 'Cancel'];
       case 'reminder':
         return ['5 min before', '10 min before', '15 min before', '30 min before', 'No reminder', 'Cancel'];
     }
-  }, [draft, activeEditTask]);
+  }, [draft]);
 
   const {
     isSupported,
@@ -999,38 +879,6 @@ export default function VoiceAssistantScreen() {
   }, []);
 
   const hasConversation = messages.length > 0 || Boolean(interimText);
-
-  // Start Edit Task voice flow when a task card is tapped in Today / Pending
-  useEffect(() => {
-    if (!editingTask) return;
-    const taskToEdit = editingTask;
-    const timer = setTimeout(() => {
-      setEditingTask(null);
-      setDraft(null);
-      setActiveEditTask(taskToEdit);
-
-      const reminderLabel =
-        taskToEdit.reminder_interval_minutes > 0
-          ? `reminder every ${taskToEdit.reminder_interval_minutes} min`
-          : 'no reminder';
-
-      appendMessage(
-        {
-          sender: 'assistant',
-          text: `Editing "${taskToEdit.title}" (due ${taskToEdit.due_date} at ${taskToEdit.deadline_time}, ${taskToEdit.priority} priority, ${reminderLabel}). What would you like to update?`,
-        },
-        true,
-        () => {
-          if (isSupported) {
-            scheduleAutoListen();
-          } else {
-            inputRef.current?.focus();
-          }
-        }
-      );
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [appendMessage, editingTask, isSupported, scheduleAutoListen, setEditingTask]);
 
   // Execute one-breath "Hello App, ..." command immediately when triggered from WakeWordListener
   useEffect(() => {

@@ -225,7 +225,7 @@ export default function SettingsScreen() {
               1. Open aistudio.google.com/apikey{'\n'}
               2. Sign in with Google and tap “Create API key”{'\n'}
               3. Copy the key, paste it above, and tap Save Key{'\n'}
-              4. If your free-tier limit is ever reached, VoiceCue automatically switches to the built-in offline AI.
+              4. If your free-tier limit is ever reached, AuraTask automatically switches to the built-in offline AI.
             </Text>
           </View>
         </Card>

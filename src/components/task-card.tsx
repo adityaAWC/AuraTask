@@ -74,7 +74,9 @@ export function TaskCard({
   const overdue = isTaskOverdue(task);
   const priorityStyle = theme.priority[task.priority];
   const priorityLabel =
-    task.priority.charAt(0).toUpperCase() + task.priority.slice(1);
+    task.priority === 'high'
+      ? 'Critical'
+      : task.priority.charAt(0).toUpperCase() + task.priority.slice(1);
 
   const getStatusColors = () => {
     switch (task.status) {

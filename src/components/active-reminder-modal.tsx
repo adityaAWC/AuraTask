@@ -72,8 +72,10 @@ export function ActiveReminderModal() {
 
   const pTheme = theme.priority[activeReminder.priority];
   const priorityLabel =
-    activeReminder.priority.charAt(0).toUpperCase() +
-    activeReminder.priority.slice(1);
+    activeReminder.priority === 'high'
+      ? 'Critical'
+      : activeReminder.priority.charAt(0).toUpperCase() +
+        activeReminder.priority.slice(1);
 
   return (
     <Modal

@@ -1,26 +1,24 @@
 {
   "expo": {
-    "name": "VoiceCue",
+    "name": "AuraTask",
     "slug": "VoiceCue",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "voicecue",
+    "scheme": "AuraTask",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/icon.png",
       "infoPlist": {
-        "NSSpeechRecognitionUsageDescription": "Allow VoiceCue to convert your speech into tasks and reminder replies.",
-        "NSMicrophoneUsageDescription": "Allow VoiceCue to use your microphone for voice commands."
+        "NSSpeechRecognitionUsageDescription": "Allow AuraTask to convert your speech into tasks and reminder replies.",
+        "NSMicrophoneUsageDescription": "Allow AuraTask to use your microphone for voice commands."
       }
     },
     "android": {
-      "package": "com.aditya.voicecue",
+      "package": "com.aditya.AuraTask",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#030418",
+        "foregroundImage": "./assets/images/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
@@ -39,9 +37,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#4F46E5",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 96
+          "backgroundColor": "#030418",
+          "image": "./assets/images/transparent.png",
+          "imageWidth": 100,
+          "dark": {
+            "backgroundColor": "#030418",
+            "image": "./assets/images/transparent.png"
+          }
         }
       ],
       "expo-video",
@@ -59,8 +61,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Allow VoiceCue to use your microphone for voice commands.",
-          "speechRecognitionPermission": "Allow VoiceCue to convert your speech into tasks and reminder replies."
+          "microphonePermission": "Allow AuraTask to use your microphone for voice commands.",
+          "speechRecognitionPermission": "Allow AuraTask to convert your speech into tasks and reminder replies."
         }
       ]
     ],

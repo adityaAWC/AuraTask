@@ -39,7 +39,7 @@ export function NotificationPermissionModal({
             Stay on top of your deadlines
           </Text>
           <Text style={[Typography.body, styles.center, { color: theme.textSecondary }]}>
-            Allow notifications so VoiceCue can nudge you before deadlines — with quick voice replies to mark tasks Done.
+            Allow notifications so AuraTask can remind you before deadlines — with quick voice replies to mark tasks Done.
           </Text>
           <View style={styles.actions}>
             <Button title="Enable Reminders" onPress={onAllow} fullWidth />

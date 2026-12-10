@@ -1,23 +1,34 @@
 {
   "expo": {
-    "name": "To_Do_Reminder",
-    "slug": "To_Do_Reminder",
+    "name": "VoiceCue",
+    "slug": "VoiceCue",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "todoreminder",
+    "scheme": "voicecue",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Allow VoiceCue to convert your speech into tasks and reminder replies.",
+        "NSMicrophoneUsageDescription": "Allow VoiceCue to use your microphone for voice commands."
+      }
     },
     "android": {
+      "package": "com.aditya.voicecue",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "output": "server",
@@ -28,15 +39,44 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#4F46E5",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 96
+        }
+      ],
+      "expo-video",
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/voice_reminder.wav"
+          ],
+          "defaultChannel": "task-voice-reminders"
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow VoiceCue to use your microphone for voice commands.",
+          "speechRecognitionPermission": "Allow VoiceCue to convert your speech into tasks and reminder replies."
         }
       ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "af4714a9-db99-480f-9ed4-e2bad2496e50"
+      }
     }
   }
 }

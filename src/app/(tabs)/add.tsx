@@ -485,6 +485,16 @@ export default function VoiceAssistantScreen() {
       priority: Priority;
       reminder_interval_minutes: number;
     }) => {
+      if (data.due_date < getTodayISO()) {
+        appendMessage(
+          {
+            sender: 'assistant',
+            text: `You can't schedule "${data.title}" in the past (${data.due_date}). Please choose today or a future date.`,
+          },
+          true
+        );
+        return;
+      }
       const created = await createTask(data);
       rememberTask(created.id);
       const reminderText =

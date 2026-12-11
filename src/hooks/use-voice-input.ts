@@ -58,6 +58,10 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
   const onResultRef = useRef(onFinalTranscript);
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestTranscriptRef = useRef('');
+  // True only while THIS hook started a listening session. The native speech module
+  // broadcasts events to every subscriber (including the wake-word listener's), so
+  // without this flag the orb would act on speech it never asked to hear.
+  const activeRef = useRef(false);
 
   useEffect(() => {
     onResultRef.current = onFinalTranscript;
@@ -76,6 +80,7 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
 
   const stopListening = useCallback(() => {
     clearSilenceTimer();
+    activeRef.current = false;
     try {
       webRecognitionRef.current?.stop();
     } catch {
@@ -93,6 +98,7 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
   const scheduleSilenceSubmit = useCallback(() => {
     clearSilenceTimer();
     silenceTimerRef.current = setTimeout(() => {
+      if (!activeRef.current) return;
       const finalText = latestTranscriptRef.current.trim();
       latestTranscriptRef.current = '';
       setInterimText('');
@@ -117,10 +123,13 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
           setError('Microphone permission denied. Please enable it in Settings.');
           return;
         }
+        activeRef.current = true;
         setIsListening(true);
-        nativeModule.start({ lang: 'en-US', interimResults: true, continuous: true });
+        // Single-shot: listen for one command, then the session ends by itself
+        nativeModule.start({ lang: 'en-US', interimResults: true, continuous: false });
         return;
       } catch {
+        activeRef.current = false;
         setIsListening(false);
         setShowDictationFallback(true);
         return;
@@ -150,6 +159,7 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
         };
 
         rec.onerror = (event) => {
+          activeRef.current = false;
           setIsListening(false);
           if (event.error === 'not-allowed') {
             setError('Microphone permission denied. Allow mic access or use quick phrases.');
@@ -163,10 +173,12 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
         };
 
         webRecognitionRef.current = rec;
+        activeRef.current = true;
         setIsListening(true);
         rec.start();
         return;
       } catch {
+        activeRef.current = false;
         setIsListening(false);
       }
     }
@@ -180,26 +192,58 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
     if (!nativeModule) return;
 
     const resultSub = nativeModule.addListener('result', (raw) => {
+      if (!activeRef.current) return; // not our session (e.g. the wake-word listener's)
+
       const evt = raw as {
         isFinal?: boolean;
         results?: { transcript?: string }[];
       };
       const transcript = evt.results?.[0]?.transcript ?? '';
+      if (!transcript.trim()) return;
+
       setInterimText(transcript);
-      if (evt.isFinal && transcript.trim()) {
+      latestTranscriptRef.current = transcript;
+
+      if (evt.isFinal) {
+        // Got the full sentence: submit it and make sure the mic is really off
+        clearSilenceTimer();
+        latestTranscriptRef.current = '';
+        activeRef.current = false;
+        try {
+          nativeModule.stop();
+        } catch {
+          // Ignore
+        }
         setIsListening(false);
+        setInterimText('');
         onResultRef.current(transcript.trim());
+      } else {
+        // Safety net: if no final result arrives, submit after a short silence
+        scheduleSilenceSubmit();
       }
     });
 
     const errorSub = nativeModule.addListener('error', (raw) => {
+      if (!activeRef.current) return;
       const evt = raw as { message?: string };
+      clearSilenceTimer();
+      activeRef.current = false;
+      latestTranscriptRef.current = '';
       setIsListening(false);
+      setInterimText('');
       setError(evt.message || 'Could not recognize speech.');
     });
 
     const endSub = nativeModule.addListener('end', () => {
+      if (!activeRef.current) return;
+      // Session ended without a final result: submit whatever was heard
+      const pending = latestTranscriptRef.current.trim();
+      clearSilenceTimer();
+      activeRef.current = false;
+      latestTranscriptRef.current = '';
       setIsListening(false);
+      setInterimText('');
+      if (pending) onResultRef.current(pending);
     });
 
     return () => {
@@ -207,10 +251,11 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
       errorSub.remove();
       endSub.remove();
     };
-  }, [nativeModule]);
+  }, [clearSilenceTimer, nativeModule, scheduleSilenceSubmit]);
 
   useEffect(() => {
     return () => {
+      activeRef.current = false;
       try {
         webRecognitionRef.current?.stop();
         nativeModule?.stop();

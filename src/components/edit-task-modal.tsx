@@ -63,6 +63,10 @@ export function EditTaskModal({ task, onSave, onClose }: EditTaskModalProps) {
       setError('Use YYYY-MM-DD format for date.');
       return;
     }
+    if (dueDate.trim() < getTodayISO()) {
+      setError('Due date cannot be in the past.');
+      return;
+    }
     if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(deadlineTime.trim())) {
       setError('Use HH:mm (24h) format for time, e.g. 18:30.');
       return;

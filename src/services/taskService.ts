@@ -431,4 +431,21 @@ export const taskService = {
     }
     return samples;
   },
+
+  async importTasks(incoming: Task[]): Promise<number> {
+    let imported = 0;
+    for (const t of incoming) {
+      if (!t || typeof t.title !== 'string' || !t.title.trim()) continue;
+      await this.create({
+        title: t.title.trim(),
+        notes: t.notes,
+        priority: t.priority ?? 'medium',
+        due_date: t.due_date,
+        deadline_time: t.deadline_time ?? '15:00',
+        reminder_interval_minutes: t.reminder_interval_minutes ?? 0,
+      });
+      imported++;
+    }
+    return imported;
+  },
 };

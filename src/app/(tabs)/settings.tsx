@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar, Button, Card, Chip, Input } from '@/components/ui';
@@ -12,6 +12,7 @@ import { useThemePreference } from '@/context/theme-context';
 import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import { aiService } from '@/services/aiService';
+import { taskService } from '@/services/taskService';
 import { ThemePreference } from '@/types';
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
@@ -32,12 +33,15 @@ export default function SettingsScreen() {
     setWakeWordEnabled,
     logout,
   } = useAuth();
-  const { triggerTestReminder } = useTasks();
+  const { tasks, refreshTasks, triggerTestReminder } = useTasks();
   const { preference, setPreference } = useThemePreference();
 
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [hasSavedKey, setHasSavedKey] = useState(false);
   const [keyStatusMsg, setKeyStatusMsg] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
 
   useEffect(() => {
     void aiService.loadUserApiKey().then((saved) => {
@@ -64,6 +68,36 @@ export default function SettingsScreen() {
     await aiService.setUserApiKey('');
     setHasSavedKey(false);
     setKeyStatusMsg('Key cleared. Using built-in offline AI.');
+  };
+
+  const handleExportBackup = async () => {
+    try {
+      const payload = JSON.stringify(tasks, null, 2);
+      await Share.share({
+        title: 'AuraTask Backup',
+        message: payload,
+      });
+      setBackupMsg(`Exported ${tasks.length} task${tasks.length === 1 ? '' : 's'}.`);
+    } catch {
+      setBackupMsg('Could not open share sheet.');
+    }
+  };
+
+  const handleImportBackup = async () => {
+    try {
+      const parsed = JSON.parse(importText.trim()) as unknown;
+      if (!Array.isArray(parsed)) {
+        setBackupMsg('Invalid backup format. Paste the exported JSON array.');
+        return;
+      }
+      const count = await taskService.importTasks(parsed);
+      await refreshTasks();
+      setImportText('');
+      setImportOpen(false);
+      setBackupMsg(`Restored ${count} task${count === 1 ? '' : 's'}.`);
+    } catch {
+      setBackupMsg('Invalid JSON. Please paste the exact exported backup.');
+    }
   };
 
   const handleLogout = async () => {
@@ -145,7 +179,7 @@ export default function SettingsScreen() {
             />
           </View>
           <Text style={[Typography.caption, { color: theme.textSecondary }]}>
-            Speaks task reminders aloud when a reminder alert fires.
+            Speaks task reminders aloud when a reminder alert fires (open App only).
           </Text>
 
           <View style={styles.telegramHeader}>
@@ -164,7 +198,7 @@ export default function SettingsScreen() {
             />
           </View>
           <Text style={[Typography.caption, { color: theme.textSecondary }]}>
-            Say “Hello App, add task buy milk tomorrow at 5 pm” in one breath on Chrome/Edge Web or Dev/Production builds.
+            Say “Hello App, add task buy milk tomorrow at 5 pm” in one breath.
           </Text>
 
           <Button
@@ -230,6 +264,39 @@ export default function SettingsScreen() {
           </View>
         </Card>
 
+        {/* Backup & Restore */}
+        <Card style={styles.sectionCard}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="cloud-download-outline" size={20} color={theme.primary} />
+            <Text style={[Typography.bodySemiBold, { color: theme.text }]}>
+              Backup & Restore
+            </Text>
+          </View>
+          <Text style={[Typography.caption, { color: theme.textSecondary }]}>
+            Export your tasks to save them safely (e.g. Google Drive or Notes) before uninstalling.
+          </Text>
+          <View style={styles.chipRow}>
+            <Button
+              title="Export Tasks"
+              variant="secondary"
+              onPress={() => void handleExportBackup()}
+            />
+            <Button
+              title="Import Backup"
+              variant="outline"
+              onPress={() => {
+                setBackupMsg(null);
+                setImportOpen(true);
+              }}
+            />
+          </View>
+          {backupMsg ? (
+            <Text style={[Typography.caption, { color: theme.success }]}>
+              {backupMsg}
+            </Text>
+          ) : null}
+        </Card>
+
         {/* Utilities & Logout */}
         <View style={styles.actions}>
           <Button
@@ -241,6 +308,38 @@ export default function SettingsScreen() {
           />
         </View>
       </ScrollView>
+
+      <Modal
+        visible={importOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setImportOpen(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[Typography.subtitle, { color: theme.text }]}>
+              Import Backup
+            </Text>
+            <Text style={[Typography.caption, { color: theme.textSecondary }]}>
+              Paste the JSON backup you exported earlier:
+            </Text>
+            <Input
+              value={importText}
+              onChangeText={setImportText}
+              placeholder='[{"title": "...", ...}]'
+              multiline
+              numberOfLines={4}
+            />
+            <View style={styles.chipRow}>
+              <Button title="Restore" onPress={() => void handleImportBackup()} />
+              <Button
+                title="Cancel"
+                variant="ghost"
+                onPress={() => setImportOpen(false)}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -321,5 +420,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.md,
     gap: 4,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    padding: Spacing.xl,
+    gap: Spacing.md,
   },
 });

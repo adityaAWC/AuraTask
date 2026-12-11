@@ -28,12 +28,14 @@ import { Card, Chip } from '@/components/ui';
 import { Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useTasks } from '@/context/tasks-context';
+import { rememberTask, useVoiceActions } from '@/hooks/use-voice-actions';
 import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import { useVoiceInput } from '@/hooks/use-voice-input';
 import { aiService } from '@/services/aiService';
 import { notificationService } from '@/services/notificationService';
 import {
+  extractWakeWordCommand,
   parseDateAnswer,
   parseIntervalAnswer,
   parsePriorityAnswer,
@@ -42,6 +44,7 @@ import {
 import { voiceService } from '@/services/voiceService';
 import { Priority, Task } from '@/types';
 import { triggerLightHaptic, triggerMediumHaptic } from '@/utils/haptics';
+import { micState } from '@/utils/mic-state';
 import {
   getPendingOverdueTasks,
   getTodayISO,
@@ -423,23 +426,20 @@ export default function VoiceAssistantScreen() {
     pendingWakeCommand,
     setPendingWakeCommand,
     createTask,
-    updateTask,
-    setTaskStatus,
-    extendTask,
-    deleteTask,
   } = useTasks();
+  const { runCommand } = useVoiceActions();
 
   const firstName = user?.name?.trim().split(' ')[0] || 'there';
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const autoListenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const autoListenRef = useRef<() => void>(() => {});
-  const lastReferencedTaskIdRef = useRef<string | null>(null);
+  const autoListenRef = useRef<() => void>(() => { });
   const [chatInput, setChatInput] = useState('');
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const [isThinking, setIsThinking] = useState(false);
+  const [micRequested, setMicRequested] = useState(false);
   const geminiEnabled = aiService.isGeminiConfigured();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
 
@@ -486,10 +486,10 @@ export default function VoiceAssistantScreen() {
       reminder_interval_minutes: number;
     }) => {
       const created = await createTask(data);
-      lastReferencedTaskIdRef.current = created.id;
+      rememberTask(created.id);
       const reminderText =
         created.reminder_interval_minutes > 0
-          ? `reminder every ${created.reminder_interval_minutes} min`
+          ? `reminder before ${created.reminder_interval_minutes} min`
           : 'no reminder';
       appendMessage(
         {
@@ -499,33 +499,20 @@ export default function VoiceAssistantScreen() {
         },
         true
       );
-      if (created.reminder_interval_minutes > 0) {
-        const granted = await notificationService.hasPermission();
-        if (!granted) setShowPermissionModal(true);
-      }
+      const granted = await notificationService.hasPermission();
+      if (!granted) setShowPermissionModal(true);
     },
     [appendMessage, createTask, firstName]
   );
 
-  const findMatchingTask = useCallback(
-    (query: string, useLastTask?: boolean): Task | undefined => {
-      if (useLastTask && lastReferencedTaskIdRef.current) {
-        const remembered = tasks.find((t) => t.id === lastReferencedTaskIdRef.current);
-        if (remembered) return remembered;
-      }
-      const q = query.toLowerCase().trim();
-      const unfinished = tasks.filter((t) => isUnfinishedStatus(t.status));
-      if (!q) return unfinished[0];
-      return (
-        unfinished.find((t) => t.title.toLowerCase().includes(q)) ??
-        tasks.find((t) => t.title.toLowerCase().includes(q))
-      );
-    },
-    [tasks]
-  );
-
   const handleVoiceTranscript = useCallback(
-    async (transcript: string) => {
+    async (rawTranscript: string) => {
+      const wake = extractWakeWordCommand(rawTranscript);
+      const transcript = wake.matched ? wake.command : rawTranscript;
+
+      // Only "hello app" was said: it is a wake call, not a task or a chat message
+      if (wake.matched && !transcript.trim()) return;
+
       appendMessage({ sender: 'user', text: transcript });
       const lower = transcript.trim().toLowerCase();
 
@@ -579,260 +566,19 @@ export default function VoiceAssistantScreen() {
       }
 
       setIsThinking(true);
-      const { command: cmd, aiReply } = await aiService.interpretVoiceCommand(
+      const result = await runCommand(
         transcript,
-        tasks,
-        new Date(),
         messages.slice(-6).map((m) => ({ sender: m.sender, text: m.text }))
+      ).finally(() => setIsThinking(false));
+
+      appendMessage(
+        { sender: 'assistant', text: result.text, task: result.task },
+        true,
+        result.autoListen ? () => autoListenRef.current() : undefined
       );
-      setIsThinking(false);
-
-      switch (cmd.type) {
-        case 'greeting': {
-          const todayList = getTodayTasks(tasks, getTodayISO());
-          const remaining = todayList.filter((t) => isUnfinishedStatus(t.status)).length;
-          const overdue = getPendingOverdueTasks(tasks, getTodayISO()).length;
-          const summary =
-            remaining === 0 && overdue === 0
-              ? `Hey ${firstName}! Your schedule is clear right now. What would you like to plan?`
-              : `Hey ${firstName}! You have ${remaining} task${remaining === 1 ? '' : 's'} left today${
-                  overdue > 0 ? ` and ${overdue} overdue` : ''
-                }. What's on your mind?`;
-          appendMessage(
-            { sender: 'assistant', text: summary },
-            true,
-            () => autoListenRef.current()
-          );
-          break;
-        }
-
-        case 'create': {
-          await finalizeTaskCreation({
-            title: cmd.title,
-            due_date: cmd.due_date,
-            deadline_time: cmd.deadline_time,
-            priority: cmd.priority,
-            reminder_interval_minutes: cmd.reminder_interval_minutes,
-          });
-          break;
-        }
-
-        case 'update': {
-          const match = findMatchingTask(cmd.query, cmd.useLastTask);
-          if (!match) {
-            appendMessage(
-              {
-                sender: 'assistant',
-                text: `I couldn't find a task matching "${cmd.query}" to update.`,
-              },
-              true
-            );
-            return;
-          }
-          if (match.status === 'done') {
-            appendMessage(
-              {
-                sender: 'assistant',
-                text: `"${match.title}" is already Done and cannot be modified.`,
-              },
-              true
-            );
-            return;
-          }
-
-          const updates: {
-            title?: string;
-            priority?: Priority;
-            due_date?: string;
-            deadline_time?: string;
-            reminder_interval_minutes?: number;
-          } = {};
-          if (cmd.newTitle) updates.title = cmd.newTitle;
-          if (cmd.priority) updates.priority = cmd.priority;
-          if (cmd.due_date) updates.due_date = cmd.due_date;
-          if (cmd.deadline_time) updates.deadline_time = cmd.deadline_time;
-          if (cmd.reminder_interval_minutes !== undefined) {
-            updates.reminder_interval_minutes = cmd.reminder_interval_minutes;
-          }
-
-          if (Object.keys(updates).length === 0) {
-            appendMessage(
-              {
-                sender: 'assistant',
-                text: `Tell me what to update on "${match.title}" — e.g., priority, time, date, or new name.`,
-              },
-              true
-            );
-            return;
-          }
-
-          await updateTask(match.id, updates);
-          appendMessage(
-            {
-              sender: 'assistant',
-              text: `Updated "${updates.title ?? match.title}" (${[
-                updates.priority ? `${updates.priority} priority` : null,
-                updates.due_date ?? null,
-                updates.deadline_time ?? null,
-                updates.reminder_interval_minutes !== undefined
-                  ? `reminder every ${updates.reminder_interval_minutes}m`
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(', ')}).`,
-            },
-            true
-          );
-          break;
-        }
-
-        case 'done': {
-          const match = findMatchingTask(cmd.query, cmd.useLastTask);
-          if (!match) {
-            appendMessage(
-              {
-                sender: 'assistant',
-                text: `I couldn't find an active task matching "${cmd.query}".`,
-              },
-              true
-            );
-            return;
-          }
-          await setTaskStatus(match.id, 'done');
-          appendMessage(
-            {
-              sender: 'assistant',
-              text: `Nice work, ${firstName}! Marked "${match.title}" as Done and cancelled its reminders.`,
-            },
-            true
-          );
-          break;
-        }
-
-        case 'extend': {
-          const match = findMatchingTask(cmd.query, cmd.useLastTask);
-          if (!match) {
-            appendMessage(
-              {
-                sender: 'assistant',
-                text: `I couldn't find a task matching "${cmd.query}" to extend.`,
-              },
-              true
-            );
-            return;
-          }
-          await extendTask(match.id, cmd.due_date, cmd.deadline_time);
-          appendMessage(
-            {
-              sender: 'assistant',
-              text: `Extended "${match.title}" to ${cmd.due_date}${
-                cmd.deadline_time ? ` at ${cmd.deadline_time}` : ''
-              }.`,
-            },
-            true
-          );
-          break;
-        }
-
-        case 'drop': {
-          const match = findMatchingTask(cmd.query, cmd.useLastTask);
-          if (!match) {
-            appendMessage(
-              {
-                sender: 'assistant',
-                text: `I couldn't find a task matching "${cmd.query}".`,
-              },
-              true
-            );
-            return;
-          }
-          await deleteTask(match.id);
-          appendMessage(
-            {
-              sender: 'assistant',
-              text: `Removed "${match.title}" from your tasks.`,
-            },
-            true
-          );
-          break;
-        }
-
-        case 'list_today': {
-          const todayList = getTodayTasks(tasks, getTodayISO());
-          if (todayList.length === 0) {
-            appendMessage(
-              { sender: 'assistant', text: `You have no tasks scheduled for today, ${firstName}.` },
-              true
-            );
-            return;
-          }
-          const completed = todayList.filter((t) => t.status === 'done');
-          const remaining = todayList.filter((t) => isUnfinishedStatus(t.status));
-
-          const remainingText =
-            remaining.length > 0
-              ? remaining.map((t) => `${t.title} (${t.deadline_time})`).join(', ')
-              : 'None';
-          const completedText =
-            completed.length > 0
-              ? completed.map((t) => t.title).join(', ')
-              : 'None';
-
-          appendMessage(
-            {
-              sender: 'assistant',
-              text: `Today's summary:\n• Remaining (${remaining.length}): ${remainingText}\n• Completed (${completed.length}): ${completedText}`,
-            },
-            true
-          );
-          break;
-        }
-
-        case 'list_pending': {
-          const pendingList = getPendingOverdueTasks(tasks, getTodayISO());
-          if (pendingList.length === 0) {
-            appendMessage(
-              { sender: 'assistant', text: 'You have no overdue tasks!' },
-              true
-            );
-            return;
-          }
-          const summary = pendingList.map((t) => t.title).join(', ');
-          appendMessage(
-            {
-              sender: 'assistant',
-              text: `You have ${pendingList.length} overdue tasks: ${summary}.`,
-            },
-            true
-          );
-          break;
-        }
-
-        default: {
-          appendMessage(
-            {
-              sender: 'assistant',
-              text:
-                aiReply ||
-                'Try saying: "Add task buy groceries" or "What are my tasks today?".',
-            },
-            true
-          );
-        }
-      }
+      if (result.needsNotificationPermission) setShowPermissionModal(true);
     },
-    [
-      appendMessage,
-      deleteTask,
-      draft,
-      extendTask,
-      finalizeTaskCreation,
-      findMatchingTask,
-      firstName,
-      setTaskStatus,
-      tasks,
-      updateTask,
-    ]
+    [appendMessage, draft, finalizeTaskCreation, messages, runCommand]
   );
 
   const activeQuickPhrases = useMemo(() => {
@@ -860,12 +606,23 @@ export default function VoiceAssistantScreen() {
     void handleVoiceTranscript(text);
   });
 
+  // Tell the wake-word listener when this screen is using (or about to use) the mic
+  useEffect(() => {
+    micState.set(micRequested || isListening || isThinking || Boolean(draft));
+  }, [micRequested, isListening, isThinking, draft]);
+
+  useEffect(() => {
+    return () => micState.set(false);
+  }, []);
+
   const scheduleAutoListen = useCallback(() => {
     if (!isSupported) return;
     if (autoListenTimerRef.current) clearTimeout(autoListenTimerRef.current);
+    setMicRequested(true); // pause the wake listener first, so two recognizers never collide
     autoListenTimerRef.current = setTimeout(() => {
       startListening();
-    }, 280);
+    }, 450);
+    setTimeout(() => setMicRequested(false), 3000);
   }, [isSupported, startListening]);
 
   useEffect(() => {
@@ -921,7 +678,9 @@ export default function VoiceAssistantScreen() {
       stopListening();
     } else if (isSupported) {
       voiceService.stop();
-      startListening();
+      setMicRequested(true); // pause the wake listener first
+      setTimeout(() => startListening(), 450);
+      setTimeout(() => setMicRequested(false), 3000);
     } else {
       voiceService.stop();
       inputRef.current?.focus();
@@ -954,297 +713,297 @@ export default function VoiceAssistantScreen() {
           key={slideKey}
           entering={SlideInDown.duration(320).easing(Easing.out(Easing.cubic))}
           style={[styles.container, { maxWidth: contentMaxWidth }]}>
-        {/* Minimal Corner Icons Header */}
-        <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
-          <View style={styles.cornerGroup}>
-            <Pressable
-              onPress={() => {
-                void triggerLightHaptic();
-                router.push('/(tabs)/today');
-              }}
-              style={[
-                styles.cornerIconBtn,
-                { backgroundColor: theme.surface, borderColor: theme.border },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Open Today's tasks">
-              <Ionicons name="checkbox-outline" size={20} color={theme.text} />
-              {todayCount > 0 && (
-                <View style={[styles.badgeDot, { backgroundColor: theme.primary }]}>
-                  <Text style={styles.badgeText}>{todayCount}</Text>
-                </View>
-              )}
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                void triggerLightHaptic();
-                router.push('/(tabs)/pending');
-              }}
-              style={[
-                styles.cornerIconBtn,
-                { backgroundColor: theme.surface, borderColor: theme.border },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Open Pending overdue tasks">
-              <Ionicons name="layers-outline" size={20} color={theme.text} />
-              {overdueCount > 0 && (
-                <View style={[styles.badgeDot, { backgroundColor: theme.error }]}>
-                  <Text style={styles.badgeText}>{overdueCount}</Text>
-                </View>
-              )}
-            </Pressable>
-          </View>
-
-          <Text
-            numberOfLines={1}
-            style={[
-              Typography.caption,
-              styles.headerTitle,
-              { color: theme.textSecondary },
-            ]}>
-            {isThinking
-              ? 'Thinking...'
-              : draft
-                ? STEP_LABELS[draft.step]
-                : geminiEnabled
-                  ? 'VoiceCue • Gemini'
-                  : 'VoiceCue'}
-          </Text>
-
-          <Pressable
-            onPress={() => {
-              void triggerLightHaptic();
-              router.push('/(tabs)/settings');
-            }}
-            style={[
-              styles.cornerIconBtn,
-              { backgroundColor: theme.surface, borderColor: theme.border },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Open Settings">
-            <Ionicons name="settings-outline" size={20} color={theme.text} />
-          </Pressable>
-        </View>
-
-        {!hasConversation ? (
-          /* Centered Large AI Orb Hero */
-          <View
-            style={[
-              styles.centerHero,
-              {
-                paddingHorizontal: horizontalPadding,
-                gap: isShortScreen ? Spacing.sm : Spacing.lg,
-              },
-            ]}>
-            <Text style={[Typography.title, { color: theme.text, textAlign: 'center' }]}>
-              Hi {firstName}
-            </Text>
-            <AnimatedVoiceOrb
-              isListening={isListening}
-              onPress={handleMicPress}
-              compact={isShortScreen || isCompact}
-            />
-            <EqualizerBars isListening={isListening} />
-            {isListening || draft || tasks.length === 0 ? (
-              <Text
+          {/* Minimal Corner Icons Header */}
+          <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
+            <View style={styles.cornerGroup}>
+              <Pressable
+                onPress={() => {
+                  void triggerLightHaptic();
+                  router.push('/(tabs)/today');
+                }}
                 style={[
-                  Typography.caption,
-                  { color: theme.textSecondary, textAlign: 'center' },
-                ]}>
-                {isListening
-                  ? 'Listening... speak now'
-                  : draft
-                    ? `Setting "${draft.title}"`
-                    : 'Tap the mic or type below to add your first task'}
-              </Text>
-            ) : null}
+                  styles.cornerIconBtn,
+                  { backgroundColor: theme.surface, borderColor: theme.border },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Open Today's tasks">
+                <Ionicons name="checkbox-outline" size={20} color={theme.text} />
+                {todayCount > 0 && (
+                  <View style={[styles.badgeDot, { backgroundColor: theme.primary }]}>
+                    <Text style={styles.badgeText}>{todayCount}</Text>
+                  </View>
+                )}
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  void triggerLightHaptic();
+                  router.push('/(tabs)/pending');
+                }}
+                style={[
+                  styles.cornerIconBtn,
+                  { backgroundColor: theme.surface, borderColor: theme.border },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Open Pending overdue tasks">
+                <Ionicons name="layers-outline" size={20} color={theme.text} />
+                {overdueCount > 0 && (
+                  <View style={[styles.badgeDot, { backgroundColor: theme.error }]}>
+                    <Text style={styles.badgeText}>{overdueCount}</Text>
+                  </View>
+                )}
+              </Pressable>
+            </View>
+
+            <Text
+              numberOfLines={1}
+              style={[
+                Typography.caption,
+                styles.headerTitle,
+                { color: theme.textSecondary },
+              ]}>
+              {isThinking
+                ? 'Thinking...'
+                : draft
+                  ? STEP_LABELS[draft.step]
+                  : geminiEnabled
+                    ? 'AuraTask • Gemini'
+                    : 'AuraTask'}
+            </Text>
+
+            <Pressable
+              onPress={() => {
+                void triggerLightHaptic();
+                router.push('/(tabs)/settings');
+              }}
+              style={[
+                styles.cornerIconBtn,
+                { backgroundColor: theme.surface, borderColor: theme.border },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Open Settings">
+              <Ionicons name="settings-outline" size={20} color={theme.text} />
+            </Pressable>
           </View>
-        ) : (
-          <>
-            {/* Compact Orb + Chat Stream once conversation starts */}
-            <View style={styles.orbStageMinimal}>
+
+          {!hasConversation ? (
+            /* Centered Large AI Orb Hero */
+            <View
+              style={[
+                styles.centerHero,
+                {
+                  paddingHorizontal: horizontalPadding,
+                  gap: isShortScreen ? Spacing.sm : Spacing.lg,
+                },
+              ]}>
+              <Text style={[Typography.title, { color: theme.text, textAlign: 'center' }]}>
+                Hi {firstName}
+              </Text>
               <AnimatedVoiceOrb
                 isListening={isListening}
                 onPress={handleMicPress}
-                compact
+                compact={isShortScreen || isCompact}
               />
               <EqualizerBars isListening={isListening} />
+              {isListening || draft || tasks.length === 0 ? (
+                <Text
+                  style={[
+                    Typography.caption,
+                    { color: theme.textSecondary, textAlign: 'center' },
+                  ]}>
+                  {isListening
+                    ? 'Listening... speak now'
+                    : draft
+                      ? `Setting "${draft.title}"`
+                      : 'Tap the mic or type below to add your first task'}
+                </Text>
+              ) : null}
             </View>
+          ) : (
+            <>
+              {/* Compact Orb + Chat Stream once conversation starts */}
+              <View style={styles.orbStageMinimal}>
+                <AnimatedVoiceOrb
+                  isListening={isListening}
+                  onPress={handleMicPress}
+                  compact
+                />
+                <EqualizerBars isListening={isListening} />
+              </View>
 
-            <ScrollView
-              ref={scrollRef}
-              style={styles.chatScroll}
-              contentContainerStyle={[
-                styles.chatContent,
-                { paddingHorizontal: horizontalPadding },
-              ]}
-              showsVerticalScrollIndicator={false}>
-              {messages.map((msg) => {
-                const isUser = msg.sender === 'user';
-                return (
-                  <Animated.View
-                    key={msg.id}
-                    entering={FadeInDown.duration(220)}
-                    style={[
-                      styles.bubbleRow,
-                      isUser ? styles.bubbleRowRight : styles.bubbleRowLeft,
-                    ]}>
-                    <View
+              <ScrollView
+                ref={scrollRef}
+                style={styles.chatScroll}
+                contentContainerStyle={[
+                  styles.chatContent,
+                  { paddingHorizontal: horizontalPadding },
+                ]}
+                showsVerticalScrollIndicator={false}>
+                {messages.map((msg) => {
+                  const isUser = msg.sender === 'user';
+                  return (
+                    <Animated.View
+                      key={msg.id}
+                      entering={FadeInDown.duration(220)}
                       style={[
-                        styles.bubble,
-                        { maxWidth: isTablet ? '72%' : '86%' },
-                        !isUser && Shadows.sm,
-                        isUser
-                          ? { backgroundColor: theme.primary }
-                          : {
+                        styles.bubbleRow,
+                        isUser ? styles.bubbleRowRight : styles.bubbleRowLeft,
+                      ]}>
+                      <View
+                        style={[
+                          styles.bubble,
+                          { maxWidth: isTablet ? '72%' : '86%' },
+                          !isUser && Shadows.sm,
+                          isUser
+                            ? { backgroundColor: theme.primary }
+                            : {
                               backgroundColor: theme.surface,
                               borderColor: theme.border,
                               borderWidth: 1,
                             },
-                      ]}>
-                      <Text
-                        style={[
-                          Typography.body,
-                          { color: isUser ? '#FFFFFF' : theme.text },
                         ]}>
-                        {msg.text}
-                      </Text>
-
-                      {msg.task && (
-                        <Card
+                        <Text
                           style={[
-                            styles.inlineTask,
-                            {
-                              backgroundColor: theme.surfaceSecondary,
-                              borderColor: theme.border,
-                            },
+                            Typography.body,
+                            { color: isUser ? '#FFFFFF' : theme.text },
                           ]}>
-                          <View style={styles.inlineTaskRow}>
-                            <Ionicons
-                              name="checkmark-circle"
-                              size={16}
-                              color={theme.success}
-                            />
-                            <Text
-                              style={[
-                                Typography.caption,
-                                { color: theme.text, flex: 1, fontWeight: '700' },
-                              ]}>
-                              {msg.task.title}
+                          {msg.text}
+                        </Text>
+
+                        {msg.task && (
+                          <Card
+                            style={[
+                              styles.inlineTask,
+                              {
+                                backgroundColor: theme.surfaceSecondary,
+                                borderColor: theme.border,
+                              },
+                            ]}>
+                            <View style={styles.inlineTaskRow}>
+                              <Ionicons
+                                name="checkmark-circle"
+                                size={16}
+                                color={theme.success}
+                              />
+                              <Text
+                                style={[
+                                  Typography.caption,
+                                  { color: theme.text, flex: 1, fontWeight: '700' },
+                                ]}>
+                                {msg.task.title}
+                              </Text>
+                            </View>
+                            <Text style={[Typography.micro, { color: theme.textSecondary }]}>
+                              {msg.task.due_date} • {msg.task.deadline_time} •{' '}
+                              {msg.task.priority.toUpperCase()}
                             </Text>
-                          </View>
-                          <Text style={[Typography.micro, { color: theme.textSecondary }]}>
-                            {msg.task.due_date} • {msg.task.deadline_time} •{' '}
-                            {msg.task.priority.toUpperCase()}
-                          </Text>
-                        </Card>
-                      )}
+                          </Card>
+                        )}
+                      </View>
+                    </Animated.View>
+                  );
+                })}
+
+                {isListening && interimText ? (
+                  <View style={[styles.bubbleRow, styles.bubbleRowRight]}>
+                    <View
+                      style={[
+                        styles.bubble,
+                        {
+                          backgroundColor: theme.primarySoft,
+                          borderColor: theme.primary,
+                          borderWidth: 1,
+                        },
+                      ]}>
+                      <Text style={[Typography.body, { color: theme.primary }]}>
+                        {interimText}...
+                      </Text>
                     </View>
-                  </Animated.View>
-                );
-              })}
-
-              {interimText ? (
-                <View style={[styles.bubbleRow, styles.bubbleRowRight]}>
-                  <View
-                    style={[
-                      styles.bubble,
-                      {
-                        backgroundColor: theme.primarySoft,
-                        borderColor: theme.primary,
-                        borderWidth: 1,
-                      },
-                    ]}>
-                    <Text style={[Typography.body, { color: theme.primary }]}>
-                      {interimText}...
-                    </Text>
                   </View>
-                </View>
-              ) : null}
-            </ScrollView>
-          </>
-        )}
-
-        {/* Bottom Quick Phrases + Inline Chat Bar */}
-        <View
-          style={[
-            styles.voiceDock,
-            {
-              backgroundColor: theme.surface,
-              borderTopColor: theme.border,
-              paddingHorizontal: horizontalPadding,
-            },
-          ]}>
-          {error && (
-            <Text style={[Typography.caption, { color: theme.warning, textAlign: 'center' }]}>
-              {error}
-            </Text>
+                ) : null}
+              </ScrollView>
+            </>
           )}
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipsScroll}>
-            {activeQuickPhrases.map((phrase) => (
-              <Chip
-                key={phrase}
-                label={phrase}
-                onPress={() => {
-                  void triggerLightHaptic();
-                  void handleVoiceTranscript(phrase);
-                }}
-              />
-            ))}
-          </ScrollView>
-
+          {/* Bottom Quick Phrases + Inline Chat Bar */}
           <View
             style={[
-              styles.chatInputRow,
-              { backgroundColor: theme.surfaceSecondary, borderColor: theme.border },
+              styles.voiceDock,
+              {
+                backgroundColor: theme.surface,
+                borderTopColor: theme.border,
+                paddingHorizontal: horizontalPadding,
+              },
             ]}>
-            <TextInput
-              ref={inputRef}
-              value={chatInput}
-              onChangeText={setChatInput}
-              onFocus={() => {
-                setTimeout(() => {
-                  scrollRef.current?.scrollToEnd({ animated: true });
-                }, 120);
-              }}
-              onSubmitEditing={handleSendChatInput}
-              returnKeyType="send"
-              placeholder={
-                isSupported
-                  ? 'Tap orb to speak, or type here...'
-                  : 'Tap keyboard mic or type a command...'
-              }
-              placeholderTextColor={theme.textMuted}
+            {error && (
+              <Text style={[Typography.caption, { color: theme.warning, textAlign: 'center' }]}>
+                {error}
+              </Text>
+            )}
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipsScroll}>
+              {activeQuickPhrases.map((phrase) => (
+                <Chip
+                  key={phrase}
+                  label={phrase}
+                  onPress={() => {
+                    void triggerLightHaptic();
+                    void handleVoiceTranscript(phrase);
+                  }}
+                />
+              ))}
+            </ScrollView>
+
+            <View
               style={[
-                Typography.body,
-                styles.chatInput,
-                { color: theme.text },
-                Platform.OS === 'web' && ({ outlineStyle: 'none' } as object),
-              ]}
-            />
-            <Pressable
-              onPress={handleSendChatInput}
-              disabled={!chatInput.trim()}
-              style={[
-                styles.sendBtn,
-                {
-                  backgroundColor: chatInput.trim()
-                    ? theme.primary
-                    : theme.border,
-                },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Send command">
-              <Ionicons name="arrow-up" size={18} color="#FFFFFF" />
-            </Pressable>
+                styles.chatInputRow,
+                { backgroundColor: theme.surfaceSecondary, borderColor: theme.border },
+              ]}>
+              <TextInput
+                ref={inputRef}
+                value={chatInput}
+                onChangeText={setChatInput}
+                onFocus={() => {
+                  setTimeout(() => {
+                    scrollRef.current?.scrollToEnd({ animated: true });
+                  }, 120);
+                }}
+                onSubmitEditing={handleSendChatInput}
+                returnKeyType="send"
+                placeholder={
+                  isSupported
+                    ? 'Tap orb to speak, or type here...'
+                    : 'Tap keyboard mic or type a command...'
+                }
+                placeholderTextColor={theme.textMuted}
+                style={[
+                  Typography.body,
+                  styles.chatInput,
+                  { color: theme.text },
+                  Platform.OS === 'web' && ({ outlineStyle: 'none' } as object),
+                ]}
+              />
+              <Pressable
+                onPress={handleSendChatInput}
+                disabled={!chatInput.trim()}
+                style={[
+                  styles.sendBtn,
+                  {
+                    backgroundColor: chatInput.trim()
+                      ? theme.primary
+                      : theme.border,
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Send command">
+                <Ionicons name="arrow-up" size={18} color="#FFFFFF" />
+              </Pressable>
+            </View>
           </View>
-        </View>
-      </Animated.View>
+        </Animated.View>
       </KeyboardAvoidingView>
 
       <NotificationPermissionModal

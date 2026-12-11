@@ -25,35 +25,35 @@ function getOffsetDateISO(days: number, now: Date = new Date()): string {
 
 export type ParsedVoiceCommand =
   | {
-      type: 'create';
-      title: string;
-      priority: Priority;
-      due_date: string;
-      deadline_time: string;
-      reminder_interval_minutes: number;
-      hasExplicitPriority: boolean;
-      hasExplicitDate: boolean;
-      hasExplicitTime: boolean;
-      hasExplicitInterval: boolean;
-    }
+    type: 'create';
+    title: string;
+    priority: Priority;
+    due_date: string;
+    deadline_time: string;
+    reminder_interval_minutes: number;
+    hasExplicitPriority: boolean;
+    hasExplicitDate: boolean;
+    hasExplicitTime: boolean;
+    hasExplicitInterval: boolean;
+  }
   | {
-      type: 'update';
-      query: string;
-      useLastTask?: boolean;
-      newTitle?: string;
-      priority?: Priority;
-      due_date?: string;
-      deadline_time?: string;
-      reminder_interval_minutes?: number;
-    }
+    type: 'update';
+    query: string;
+    useLastTask?: boolean;
+    newTitle?: string;
+    priority?: Priority;
+    due_date?: string;
+    deadline_time?: string;
+    reminder_interval_minutes?: number;
+  }
   | { type: 'done'; query: string; useLastTask?: boolean }
   | {
-      type: 'extend';
-      query: string;
-      useLastTask?: boolean;
-      due_date: string;
-      deadline_time?: string;
-    }
+    type: 'extend';
+    query: string;
+    useLastTask?: boolean;
+    due_date: string;
+    deadline_time?: string;
+  }
   | { type: 'drop'; query: string; useLastTask?: boolean }
   | { type: 'greeting' }
   | { type: 'list_today' }
@@ -136,15 +136,48 @@ function extractTime(text: string, now: Date = new Date()): string {
   if (/\bnoon\b/.test(lower)) return '12:00';
   if (/\bmidnight\b/.test(lower)) return '23:59';
 
-  // "at 5:30 pm" or "at 5 pm" or "7 p m"
-  const amPmMatch = lower.match(/\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(a\s*m|p\s*m)\b/);
+  // "at night 1" / "1 at night" / "night 1"
+  const nightHourMatch =
+    lower.match(/\b(?:at\s+)?night\s+(\d{1,2})\b/) ??
+    lower.match(/\b(\d{1,2})\s+(?:at\s+)?night\b/);
+  if (nightHourMatch) {
+    let hour = Number(nightHourMatch[1]);
+    if (hour === 12) hour = 0;
+    else if (hour >= 6 && hour <= 11) hour += 12;
+    return `${String(hour).padStart(2, '0')}:00`;
+  }
+
+  // "at 5:30 pm" or "at 5 pm" or "7 p m" or "7:00 p.m."
+  const amPmMatch = lower.match(/\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)\b/);
   if (amPmMatch) {
     let hour = Number(amPmMatch[1]);
     const min = Number(amPmMatch[2] ?? '0');
-    const period = amPmMatch[3].replace(/\s+/g, '');
+    const period = amPmMatch[3].replace(/[\s.]+/g, '');
     if (period === 'pm' && hour < 12) hour += 12;
     if (period === 'am' && hour === 12) hour = 0;
     return `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  }
+
+  // Bare "at 1" or "6 o'clock" without am/pm: pick the next upcoming occurrence relative to now
+  const bareAtMatch =
+    lower.match(/\b(\d{1,2})\s*o['’]?\s*clock\b/) ??
+    lower.match(/\bat\s+(\d{1,2})\b/);
+  if (bareAtMatch) {
+    const rawHour = Number(bareAtMatch[1]);
+    if (rawHour >= 1 && rawHour <= 12) {
+      const amHour = rawHour === 12 ? 0 : rawHour;
+      const pmHour = rawHour === 12 ? 12 : rawHour + 12;
+      if (/\b(evening|afternoon|night)\b/.test(lower) && rawHour >= 1 && rawHour <= 11) {
+        return `${String(pmHour).padStart(2, '0')}:00`;
+      }
+      if (/\bmorning\b/.test(lower)) {
+        return `${String(amHour).padStart(2, '0')}:00`;
+      }
+      const currentHour = now.getHours();
+      const chosen =
+        amHour > currentHour ? amHour : pmHour > currentHour ? pmHour : amHour;
+      return `${String(chosen).padStart(2, '0')}:00`;
+    }
   }
 
   const hhmmMatch = lower.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
@@ -208,7 +241,14 @@ function cleanTaskTitle(raw: string): string {
       /\b(?:before\s+\d+\s*(?:m|min|mins|minute|minutes)(?:\s+of\s+\d{1,2}(?::\d{2})?\s*(?:a\s*m|p\s*m))?|\d+\s*(?:m|min|mins|minute|minutes)\s+before(?:\s+\d{1,2}(?::\d{2})?\s*(?:a\s*m|p\s*m))?)\b/gi,
       ''
     )
-    .replace(/\b(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:a\s*m|p\s*m)\b/gi, '')
+    .replace(/(?:,?\s*\band\s+(?:also\s+)?)?\bremind(?:\s+me)?\b/gi, '')
+    .replace(/\b(?:at\s+|before\s+|by\s+)?night\s+\d{1,2}\b/gi, '')
+    .replace(/\b\d{1,2}\s+(?:at\s+)?night\b/gi, '')
+    .replace(/\b(?:at\s+|before\s+|by\s+)?\d{1,2}\s*o['’]?\s*clock\b/gi, '')
+    .replace(/\bo['’]?\s*clock\b/gi, '')
+    .replace(/\b(?:at\s+|before\s+|by\s+)?\d{1,2}(?::\d{2})?\s*(?:a\.?\s*m\.?|p\.?\s*m\.?)(?=\s|$|[.,])/gi, '')
+    .replace(/\b(?:at|before|by)\s+\d{1,2}\b/gi, '')
+    .replace(/\b(?:and\s+also|and)\s*$/gi, '')
     .replace(/\b(?:at\s+)?([01]?\d|2[0-3]):[0-5]\d\b/gi, '')
     .replace(/\bin\s+(?:half\s+an\s+hour|an?\s+half\s+hour|\d+\s*(?:min|minute|minutes|hr|hrs|hour|hours|days?))\b/gi, '')
     .replace(
@@ -225,10 +265,7 @@ export function parseVoiceCommand(
   now: Date = new Date()
 ): ParsedVoiceCommand {
   const wakeStripped = extractWakeWordCommand(input);
-  const trimmed = (wakeStripped.matched && wakeStripped.command
-    ? wakeStripped.command
-    : input
-  ).trim();
+  const trimmed = (wakeStripped.matched ? wakeStripped.command : input).trim();
   const lower = trimmed.toLowerCase();
 
   if (!trimmed) {
@@ -288,10 +325,17 @@ export function parseVoiceCommand(
       .replace(/^(?:actually\s+)?(?:extend|push|reschedule|move)\s+/i, '')
       .replace(/\b(?:to\s+)?(?:today|tomorrow)\b/gi, '')
       .replace(
-      /\b(?:before\s+\d+\s*(?:m|min|mins|minute|minutes)(?:\s+of\s+\d{1,2}(?::\d{2})?\s*(?:a\s*m|p\s*m))?|\d+\s*(?:m|min|mins|minute|minutes)\s+before(?:\s+\d{1,2}(?::\d{2})?\s*(?:a\s*m|p\s*m))?)\b/gi,
-      ''
-    )
-    .replace(/\b(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:a\s*m|p\s*m)\b/gi, '')
+        /\b(?:before\s+\d+\s*(?:m|min|mins|minute|minutes)(?:\s+of\s+\d{1,2}(?::\d{2})?\s*(?:a\s*m|p\s*m))?|\d+\s*(?:m|min|mins|minute|minutes)\s+before(?:\s+\d{1,2}(?::\d{2})?\s*(?:a\s*m|p\s*m))?)\b/gi,
+        ''
+      )
+      .replace(/(?:,?\s*\band\s+(?:also\s+)?)?\bremind(?:\s+me)?\b/gi, '')
+      .replace(/\b(?:at\s+|before\s+|by\s+)?night\s+\d{1,2}\b/gi, '')
+      .replace(/\b\d{1,2}\s+(?:at\s+)?night\b/gi, '')
+      .replace(/\b(?:at\s+|before\s+|by\s+)?\d{1,2}\s*o['’]?\s*clock\b/gi, '')
+      .replace(/\bo['’]?\s*clock\b/gi, '')
+      .replace(/\b(?:at\s+|before\s+|by\s+)?\d{1,2}(?::\d{2})?\s*(?:a\.?\s*m\.?|p\.?\s*m\.?)(?=\s|$|[.,])/gi, '')
+      .replace(/\b(?:at|before|by)\s+\d{1,2}\b/gi, '')
+      .replace(/\b(?:and\s+also|and)\s*$/gi, '')
       .replace(/\b(?:the\s+)?(?:task|it|that|this)\b/gi, '')
       .trim();
     return {
@@ -333,11 +377,11 @@ export function parseVoiceCommand(
     const query = isPureRename && renameMatch
       ? renameMatch[1].replace(/\b(?:the\s+)?(?:task|it|that|this)\b/gi, '').trim()
       : cleanTaskTitle(
-          trimmed
-            .replace(/^(?:actually\s+)?(?:update|change|edit|modify|rename|make|set)\s+/i, '')
-            .replace(/\b(?:priority|time|date|deadline|reminder|instead)\b/gi, '')
-            .replace(/\b(?:to|for|of|it|that|this)\b/gi, ' ')
-        );
+        trimmed
+          .replace(/^(?:actually\s+)?(?:update|change|edit|modify|rename|make|set)\s+/i, '')
+          .replace(/\b(?:priority|time|date|deadline|reminder|instead)\b/gi, '')
+          .replace(/\b(?:to|for|of|it|that|this)\b/gi, ' ')
+      );
 
     return {
       type: 'update',
@@ -371,6 +415,9 @@ export function parseVoiceCommand(
     );
   const hasExplicitTime =
     /\b(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:a\s*m|p\s*m)\b/i.test(lower) ||
+    /\b(?:at\s+)?night\s+\d{1,2}\b/i.test(lower) ||
+    /\b\d{1,2}\s+(?:at\s+)?night\b/i.test(lower) ||
+    /\bat\s+\d{1,2}\b/i.test(lower) ||
     /\b([01]?\d|2[0-3]):[0-5]\d\b/.test(lower) ||
     /\bin\s+(?:half\s+an\s+hour|an?\s+half\s+hour|\d+\s*(?:min|minute|minutes|hr|hrs|hour|hours))\b/i.test(
       lower
@@ -442,7 +489,7 @@ export function extractWakeWordCommand(transcript: string): {
   command: string;
 } {
   const trimmed = transcript.trim();
-  const match = trimmed.match(/(?:^|\b)hello\s+app[\s,:-]*(.*)$/i);
+  const match = trimmed.match(/\bhello\s+app\b[\s,.:!?-]*(.*)$/i);
   if (!match) {
     return { matched: false, command: '' };
   }

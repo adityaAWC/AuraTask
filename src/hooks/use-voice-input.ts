@@ -21,7 +21,7 @@ type NativeSpeechSubscription = { remove: () => void };
 
 type NativeSpeechModule = {
   requestPermissionsAsync: () => Promise<{ granted: boolean }>;
-  start: (options: { lang: string; interimResults: boolean }) => void;
+  start: (options: { lang: string; interimResults: boolean; continuous?: boolean }) => void;
   stop: () => void;
   addListener: (
     eventName: 'result' | 'error' | 'end',
@@ -56,16 +56,26 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
 
   const webRecognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const onResultRef = useRef(onFinalTranscript);
+  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestTranscriptRef = useRef('');
 
   useEffect(() => {
     onResultRef.current = onFinalTranscript;
   }, [onFinalTranscript]);
+
+  const clearSilenceTimer = useCallback(() => {
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
 
   const nativeModule = getNativeSpeechModule();
   const webRecognitionCtor = getWebSpeechRecognition();
   const isSupported = Boolean(nativeModule || webRecognitionCtor);
 
   const stopListening = useCallback(() => {
+    clearSilenceTimer();
     try {
       webRecognitionRef.current?.stop();
     } catch {
@@ -78,9 +88,24 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
     }
     setIsListening(false);
     setError(null);
-  }, [nativeModule]);
+  }, [clearSilenceTimer, nativeModule]);
+
+  const scheduleSilenceSubmit = useCallback(() => {
+    clearSilenceTimer();
+    silenceTimerRef.current = setTimeout(() => {
+      const finalText = latestTranscriptRef.current.trim();
+      latestTranscriptRef.current = '';
+      setInterimText('');
+      stopListening();
+      if (finalText) {
+        onResultRef.current(finalText);
+      }
+    }, 1800);
+  }, [clearSilenceTimer, stopListening]);
 
   const startListening = useCallback(async () => {
+    clearSilenceTimer();
+    latestTranscriptRef.current = '';
     setError(null);
     setInterimText('');
 
@@ -93,7 +118,7 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
           return;
         }
         setIsListening(true);
-        nativeModule.start({ lang: 'en-US', interimResults: true });
+        nativeModule.start({ lang: 'en-US', interimResults: true, continuous: true });
         return;
       } catch {
         setIsListening(false);
@@ -109,19 +134,18 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
         rec.lang = 'en-US';
         rec.interimResults = true;
         rec.maxAlternatives = 1;
-        rec.continuous = false;
+        rec.continuous = true;
 
         rec.onresult = (event) => {
-          const lastIdx = event.results.length - 1;
-          if (lastIdx < 0) return;
-          const resultItem = event.results[lastIdx] as ArrayLike<{ transcript: string }> & {
-            isFinal?: boolean;
-          };
-          const text = resultItem[0]?.transcript ?? '';
-          setInterimText(text);
-          if (resultItem.isFinal && text.trim()) {
-            setIsListening(false);
-            onResultRef.current(text.trim());
+          let combined = '';
+          for (let i = 0; i < event.results.length; i++) {
+            combined += `${event.results[i]?.[0]?.transcript ?? ''} `;
+          }
+          const text = combined.trim();
+          if (text) {
+            latestTranscriptRef.current = text;
+            setInterimText(text);
+            scheduleSilenceSubmit();
           }
         };
 
@@ -149,7 +173,7 @@ export function useVoiceInput(onFinalTranscript: (text: string) => void) {
 
     // 3. Expo Go / unsupported browser fallback: open phone keyboard dictation modal
     setShowDictationFallback(true);
-  }, [nativeModule, webRecognitionCtor]);
+  }, [clearSilenceTimer, nativeModule, scheduleSilenceSubmit, webRecognitionCtor]);
 
   // Subscribe to native speech events when running in dev/prod build
   useEffect(() => {

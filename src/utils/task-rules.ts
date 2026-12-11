@@ -80,7 +80,7 @@ export function computeReminderDates(
   now: Date = new Date(),
   _maxCount = 24
 ): Date[] {
-  if (!isUnfinishedStatus(task.status) || task.reminder_interval_minutes <= 0) {
+  if (!isUnfinishedStatus(task.status)) {
     return [];
   }
 
@@ -89,11 +89,15 @@ export function computeReminderDates(
     return [];
   }
 
-  const reminderMs = deadline.getTime() - task.reminder_interval_minutes * 60 * 1000;
-  if (reminderMs > now.getTime()) {
-    return [new Date(reminderMs)];
+  const results: Date[] = [];
+  if (task.reminder_interval_minutes > 0) {
+    const reminderMs = deadline.getTime() - task.reminder_interval_minutes * 60 * 1000;
+    if (reminderMs > now.getTime()) {
+      results.push(new Date(reminderMs));
+    }
   }
 
-  // If the X-minutes-before mark already passed, fire once at the deadline itself.
-  return [deadline];
+  // Always schedule at the deadline itself too (so dismissing the early reminder still notifies at deadline).
+  results.push(deadline);
+  return results;
 }

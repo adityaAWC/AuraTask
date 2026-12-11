@@ -1,13 +1,17 @@
 import { requireOptionalNativeModule } from 'expo';
 import Constants from 'expo-constants';
 import { usePathname, useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { useAuth } from '@/context/auth-context';
 import { useTasks } from '@/context/tasks-context';
+import { useVoiceActions } from '@/hooks/use-voice-actions';
 import { extractWakeWordCommand } from '@/services/voiceCommandParser';
+import { voiceService } from '@/services/voiceService';
 import { triggerMediumHaptic } from '@/utils/haptics';
+import { micState, useMicBusy } from '@/utils/mic-state';
+import { showVoiceToast } from '@/utils/voice-toast';
 
 type SpeechRecognitionInstance = {
   lang: string;
@@ -60,21 +64,69 @@ function getNativeSpeechModule(): NativeSpeechModule | null {
 export function WakeWordListener() {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, wakeWordEnabled } = useAuth();
+  const { user, wakeWordEnabled, voiceRemindersEnabled } = useAuth();
   const { activeReminder, setPendingWakeCommand } = useTasks();
+  const { runCommand } = useVoiceActions();
+  const micBusy = useMicBusy();
   const lastTriggerRef = useRef(0);
 
-  // Pause passive wake-word listener while on Voice AI screen or while reminder modal is open
-  // so the active mic has exclusive access without two recognizers colliding.
   const isOnVoiceTab = pathname === '/add' || pathname === '/(tabs)/add';
-  const shouldListen = Boolean(
-    user && wakeWordEnabled && !activeReminder && !isOnVoiceTab
-  );
+
+  // Refs keep the long-lived listening effect pointed at the latest values
+  const onVoiceRef = useRef(isOnVoiceTab);
+  const runCommandRef = useRef(runCommand);
+  const speakRef = useRef(voiceRemindersEnabled);
+  const inPlaceRef = useRef(false);
+
+  useEffect(() => {
+    onVoiceRef.current = isOnVoiceTab;
+    runCommandRef.current = runCommand;
+    speakRef.current = voiceRemindersEnabled;
+  }, [isOnVoiceTab, runCommand, voiceRemindersEnabled]);
+
+  // Listen on every screen, except while the voice screen is using the mic,
+  // a command is being run, or a reminder is showing
+  const eligible = Boolean(user && wakeWordEnabled && !activeReminder && !micBusy);
+
+  // Short settle delay so two recognizers never start at the same moment
+  const [shouldListen, setShouldListen] = useState(false);
+  useEffect(() => {
+    if (!eligible) {
+      setShouldListen(false);
+      return;
+    }
+    const t = setTimeout(() => setShouldListen(true), 1200);
+    return () => clearTimeout(t);
+  }, [eligible]);
 
   useEffect(() => {
     if (!shouldListen) return;
 
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const releaseMic = () => {
+      if (!inPlaceRef.current) return;
+      inPlaceRef.current = false;
+      micState.set(false);
+    };
+
+    const runInPlace = async (command: string) => {
+      inPlaceRef.current = true;
+      micState.set(true); // pause the passive listener while we work and speak
+      try {
+        const result = await runCommandRef.current(command);
+        showVoiceToast(result.text);
+        if (speakRef.current) {
+          voiceService.speakText(result.text, undefined, releaseMic);
+          setTimeout(releaseMic, 15000); // safety: never leave the mic paused
+        } else {
+          releaseMic();
+        }
+      } catch {
+        showVoiceToast('Sorry, I could not do that. Please try again.');
+        releaseMic();
+      }
+    };
 
     const triggerCommand = (command: string) => {
       const now = Date.now();
@@ -82,8 +134,24 @@ export function WakeWordListener() {
       lastTriggerRef.current = now;
 
       void triggerMediumHaptic();
-      setPendingWakeCommand(command);
-      router.push('/(tabs)/add');
+
+      const text = command.trim();
+
+      // Already on the voice screen: it handles the command itself
+      if (onVoiceRef.current) {
+        setPendingWakeCommand(command);
+        return;
+      }
+
+      // Only the wake word was said: open the orb screen and listen
+      if (!text) {
+        setPendingWakeCommand('');
+        router.push('/(tabs)/add');
+        return;
+      }
+
+      // A full command on any other screen: do it right here
+      void runInPlace(text);
     };
 
     const handleTranscript = (transcript: string, isFinal: boolean) => {
@@ -98,7 +166,7 @@ export function WakeWordListener() {
         // Wait briefly for the user to finish their one-breath command
         debounceTimer = setTimeout(() => {
           triggerCommand(parsed.command);
-        }, 900);
+        }, parsed.command ? 1400 : 1600);
       }
     };
 

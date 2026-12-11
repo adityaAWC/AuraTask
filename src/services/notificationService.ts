@@ -152,10 +152,11 @@ export const notificationService = {
   async scheduleTaskReminders(task: Task): Promise<void> {
     const Notifications = getNotificationsModule();
     if (!Notifications) return;
-    if (!isUnfinishedStatus(task.status) || task.reminder_interval_minutes <= 0) {
+    if (!isUnfinishedStatus(task.status)) {
       return;
     }
 
+    await this.setup();
     const granted = await this.hasPermission();
     if (!granted) return;
 
@@ -191,6 +192,34 @@ export const notificationService = {
     await this.scheduleTaskReminders(task);
   },
 
+  async scheduleTestNotification(): Promise<void> {
+    const Notifications = getNotificationsModule();
+    if (!Notifications) return;
+    await this.setup();
+    const granted = await this.requestPermission();
+    if (!granted) return;
+
+    try {
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'AuraTask Voice Reminder Test',
+          body: 'If you see and hear this while the app is closed, background notifications work!',
+          categoryIdentifier: REMINDER_CATEGORY_ID,
+          sound: isExpoGo ? true : VOICE_NOTIFICATION_SOUND,
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: new Date(Date.now() + 5000),
+          ...(Platform.OS === 'android' && !isExpoGo
+            ? { channelId: ANDROID_CHANNEL_ID }
+            : {}),
+        },
+      });
+    } catch {
+      // Ignore test scheduling errors
+    }
+  },
+
   async rebuildAllReminders(tasks: Task[]): Promise<void> {
     const Notifications = getNotificationsModule();
     if (!Notifications) return;
@@ -205,7 +234,7 @@ export const notificationService = {
     }
 
     for (const task of tasks) {
-      if (isUnfinishedStatus(task.status) && task.reminder_interval_minutes > 0) {
+      if (isUnfinishedStatus(task.status)) {
         await this.scheduleTaskReminders(task);
       }
     }

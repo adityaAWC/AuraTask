@@ -41,7 +41,7 @@ test('extension rule triggers warning at extension_count >= 3', () => {
   assert.equal(shouldTriggerExtensionWarning(5), true);
 });
 
-test('computeReminderDates schedules a single reminder X minutes before deadline', () => {
+test('computeReminderDates schedules early reminder and deadline reminder', () => {
   const task = makeTask({
     due_date: '2026-12-08',
     deadline_time: '20:00',
@@ -51,9 +51,11 @@ test('computeReminderDates schedules a single reminder X minutes before deadline
   const now = new Date(2026, 11, 8, 19, 0); // 7:00 PM
   const dates = computeReminderDates(task, now);
 
-  assert.equal(dates.length, 1);
+  assert.equal(dates.length, 2);
   assert.equal(dates[0].getHours(), 19);
   assert.equal(dates[0].getMinutes(), 50);
+  assert.equal(dates[1].getHours(), 20);
+  assert.equal(dates[1].getMinutes(), 0);
 });
 
 test('computeReminderDates returns empty for done or dropped tasks', () => {
@@ -240,5 +242,41 @@ test('parseVoiceCommand parses one-go "Remind me 10 min before 7 p m to go home 
     assert.equal(cmd2.hasExplicitDate, true);
     assert.equal(cmd2.hasExplicitTime, true);
     assert.equal(cmd2.hasExplicitInterval, true);
+  }
+
+  const lunchCmd = parseVoiceCommand('Remind me to take a lunch at 1', now);
+  assert.equal(lunchCmd.type, 'create');
+  if (lunchCmd.type === 'create') {
+    assert.equal(lunchCmd.title, 'Take a lunch');
+    assert.equal(lunchCmd.deadline_time, '13:00');
+  }
+
+  const nightCmd = parseVoiceCommand('Remind me to sleep at night 1', now);
+  assert.equal(nightCmd.type, 'create');
+  if (nightCmd.type === 'create') {
+    assert.equal(nightCmd.title, 'Sleep');
+    assert.equal(nightCmd.deadline_time, '01:00');
+  }
+
+  const scooterCmd = parseVoiceCommand(
+    'remind me to fill petrol into the scooter at 7:00 p.m. and also remind before 10 minutes',
+    now
+  );
+  assert.equal(scooterCmd.type, 'create');
+  if (scooterCmd.type === 'create') {
+    assert.equal(scooterCmd.title, 'Fill petrol into the scooter');
+    assert.equal(scooterCmd.deadline_time, '19:00');
+    assert.equal(scooterCmd.reminder_interval_minutes, 10);
+  }
+
+  const oclockCmd = parseVoiceCommand(
+    "remind me to go to home at 6 o'clock in the evening and also remind me before 10 minutes",
+    now
+  );
+  assert.equal(oclockCmd.type, 'create');
+  if (oclockCmd.type === 'create') {
+    assert.equal(oclockCmd.title, 'Go to home');
+    assert.equal(oclockCmd.deadline_time, '18:00');
+    assert.equal(oclockCmd.reminder_interval_minutes, 10);
   }
 });

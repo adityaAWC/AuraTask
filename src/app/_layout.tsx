@@ -1,3 +1,4 @@
+import { VoiceToast } from '@/components/voice-toast';
 import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
@@ -83,6 +84,7 @@ function RootNavigator() {
       </Stack>
       <ActiveReminderModal />
       <WakeWordListener />
+      <VoiceToast />
       {showSplash && <AnimatedSplash onFinish={() => setShowSplash(false)} />}
     </NavThemeProvider>
   );

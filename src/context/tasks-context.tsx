@@ -106,6 +106,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         created_at: new Date().toISOString(),
       };
     fireReminder(sample);
+    void notificationService.scheduleTestNotification();
   }, [fireReminder, tasks]);
 
   const refreshTasks = useCallback(async () => {

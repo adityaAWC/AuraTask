@@ -1068,7 +1068,7 @@
                                             <line x1="22" y1="2" x2="11" y2="13" />
                                             <polygon points="22 2 15 22 11 13 2 9 22 2" />
                                         </svg>
-                                        Send to phone
+                                        Add Task
                                     </button>
                                     <div class="form-status" id="taskSendStatus" role="status"></div>
                                 </form>
@@ -1311,8 +1311,18 @@
             function pretty(c) { return c.match(/.{4}/g).join('-'); }
             function topicFor(c) { return 'auratask-' + c.toLowerCase(); }
 
-            var code = load(LS.code, '');
-            if (!/^[A-Z2-9]{16}$/.test(code)) { code = generateCode(); save(LS.code, code); }
+            var oldCode = load(LS.code, '');
+            if (/^[A-Z2-9]{16}$/.test(oldCode)) {
+                try {
+                    fetch(NTFY + '/' + topicFor(oldCode) + '-inbox', {
+                        method: 'POST',
+                        body: JSON.stringify({ type: 'unpair' }),
+                        keepalive: true
+                    });
+                } catch (e) {}
+            }
+            var code = generateCode();
+            save(LS.code, code);
 
             function renderCode() {
                 var box = $('codeGroups');
@@ -1411,6 +1421,7 @@
                     var delBtn = el('button', 'icon-btn danger'); delBtn.innerHTML = ICON.trash; delBtn.title = 'Delete'; delBtn.setAttribute('aria-label', 'Delete task');
                     delBtn.addEventListener('click', function () {
                         if (!window.confirm('Delete "' + (t.title || 'this task') + '"?')) return;
+                        if (t.id) deletedIds[t.id] = Date.now();
                         syncedTasks = syncedTasks.filter(function (x) { return (x.id || ('local-' + (x.title || ''))) !== taskId; });
                         renderTasks();
                         if (t.id) postInbox({ type: 'delete_task', taskId: t.id });
@@ -1461,8 +1472,11 @@
                 postInbox(updates);
             });
 
+            var deletedIds = {};
+            var lastTasksSyncTime = 0;
             function pollTasks() {
-                fetch(NTFY + '/' + topicFor(code) + '-tasks/json?poll=1&since=all')
+                var sinceParam = lastTasksSyncTime > 0 ? String(lastTasksSyncTime) : 'all';
+                fetch(NTFY + '/' + topicFor(code) + '-tasks/json?poll=1&since=' + sinceParam, { cache: 'no-store' })
                     .then(function (r) { return r.ok ? r.text() : ''; })
                     .then(function (txt) {
                         if (!txt) return;
@@ -1473,7 +1487,12 @@
                                 if (evt.event === 'message' && evt.message) {
                                     var p = JSON.parse(evt.message);
                                     if (p.type === 'tasks_sync' && Array.isArray(p.tasks)) {
-                                        syncedTasks = p.tasks;
+                                        if (evt.time && evt.time <= lastTasksSyncTime) break;
+                                        if (evt.time) lastTasksSyncTime = evt.time;
+                                        var nowMs = Date.now();
+                                        syncedTasks = p.tasks.filter(function (t) {
+                                            return !deletedIds[t.id] || (nowMs - deletedIds[t.id] > 30000);
+                                        });
                                         renderTasks();
                                         phoneConnected = true;
                                         setStatus('ok', 'Phone connected');
@@ -1506,19 +1525,19 @@
                     priority: $('taskPriority').value || 'medium',
                     reminder_interval_minutes: Number($('taskReminder').value || '0')
                 };
-                formStatus('Sending...', '');
+                syncedTasks.unshift({ title: task.title, due_date: task.due_date, deadline_time: task.deadline_time, priority: task.priority, reminder_interval_minutes: task.reminder_interval_minutes, status: 'todo' });
+                renderTasks();
+                $('taskTitle').value = '';
+                formStatus('Added! Syncing to phone...', '');
                 $('sendTask').disabled = true;
                 postInbox(task).then(function (r) {
                     if (r.ok) {
-                        syncedTasks.unshift({ title: task.title, due_date: task.due_date, deadline_time: task.deadline_time, priority: task.priority, reminder_interval_minutes: task.reminder_interval_minutes, status: 'todo' });
-                        renderTasks();
-                        $('taskTitle').value = '';
                         formStatus('Sent. Your phone will add it within a few seconds.', 'ok');
                     } else {
-                        formStatus('Could not send. Check your connection.', 'err');
+                        formStatus('Saved locally, but could not reach relay.', 'err');
                     }
                 }).catch(function () {
-                    formStatus('Could not send. Check your connection.', 'err');
+                    formStatus('Saved locally, but could not reach relay.', 'err');
                 }).then(function () { $('sendTask').disabled = false; });
             });
 
@@ -1714,7 +1733,7 @@
             showView(location.hash.replace('#', '') || 'tasks');
             connect();
             pollTasks();
-            setInterval(pollTasks, 3000);
+            setInterval(pollTasks, 8000);
             setInterval(renderLog, 60000); // keep "x min ago" fresh
         })();
     </script>

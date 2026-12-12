@@ -308,7 +308,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     void syncFromLaptop();
     const timer = setInterval(() => {
       void syncFromLaptop();
-    }, 6000);
+    }, 10000);
     return () => {
       active = false;
       clearInterval(timer);

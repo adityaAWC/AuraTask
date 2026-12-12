@@ -1,0 +1,1723 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AuraTask Alerts</title>
+    <link rel="icon"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235B5BD6'/%3E%3Cstop offset='1' stop-color='%232DD4BF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%23030418'/%3E%3Ccircle cx='32' cy='32' r='20' fill='url(%23g)'/%3E%3Cpath d='M23 33l7 7 12-14' stroke='white' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg: #05061a;
+            --surface: #0b0d27;
+            --surface-2: #10133a;
+            --line: #1b1e42;
+            --line-strong: #2a2e5e;
+            --text: #eceeff;
+            --muted: #8a90b8;
+            --faint: #5a6091;
+            --accent: #7c83ff;
+            --indigo: #5b5bd6;
+            --teal: #2dd4bf;
+            --ok: #34d399;
+            --bad: #f87171;
+            --warn: #fbbf24;
+            --radius: 16px;
+            --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            color-scheme: dark;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font);
+            font-size: 14px;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        button,
+        input,
+        select {
+            font: inherit;
+            color: inherit;
+        }
+
+        button {
+            cursor: pointer;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        svg.i {
+            width: 18px;
+            height: 18px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex: none;
+        }
+
+        /* ---------- layout ---------- */
+        .app {
+            display: grid;
+            grid-template-columns: 248px 1fr;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            padding: 24px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 28px;
+            background: linear-gradient(180deg, #080a22 0%, #05061a 100%);
+            border-right: 1px solid var(--line);
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 0 8px;
+        }
+
+        .orb {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            flex: none;
+            background: linear-gradient(135deg, var(--indigo), var(--teal));
+            box-shadow: 0 0 24px rgba(70, 150, 230, 0.35);
+        }
+
+        .orb svg {
+            width: 20px;
+            height: 20px;
+            fill: none;
+            stroke: #fff;
+            stroke-width: 3;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .brand b {
+            display: block;
+            font-size: 16px;
+            letter-spacing: 0.01em;
+        }
+
+        .brand span {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        nav {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .nav-btn {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            text-align: left;
+            padding: 10px 12px;
+            border: 1px solid transparent;
+            border-radius: 12px;
+            background: none;
+            color: var(--muted);
+            font-weight: 500;
+        }
+
+        .nav-btn:hover {
+            color: var(--text);
+            background: rgba(124, 131, 255, 0.07);
+        }
+
+        .nav-btn.active {
+            color: var(--text);
+            background: var(--surface-2);
+            border-color: var(--line-strong);
+        }
+
+        .nav-btn.active svg {
+            color: var(--accent);
+        }
+
+        .nav-badge {
+            margin-left: auto;
+            min-width: 20px;
+            padding: 0 6px;
+            height: 20px;
+            border-radius: 10px;
+            background: var(--accent);
+            color: #0a0b24;
+            font-size: 11px;
+            font-weight: 700;
+            display: grid;
+            place-items: center;
+        }
+
+        .side-foot {
+            margin-top: auto;
+            padding: 14px;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: var(--surface);
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.55;
+        }
+
+        .content {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+            padding: 24px 36px;
+            border-bottom: 1px solid var(--line);
+            position: sticky;
+            top: 0;
+            z-index: 5;
+            background: rgba(5, 6, 26, 0.86);
+            backdrop-filter: blur(10px);
+        }
+
+        .top h1 {
+            margin: 0;
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+        }
+
+        .top p {
+            margin: 2px 0 0;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .top-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        main {
+            padding: 28px 36px 64px;
+            width: 100%;
+            max-width: 1180px;
+        }
+
+        /* ---------- small controls ---------- */
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            height: 36px;
+            padding: 0 14px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: var(--surface);
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--warn);
+        }
+
+        .dot.ok {
+            background: var(--ok);
+            box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+        }
+
+        .dot.bad {
+            background: var(--bad);
+        }
+
+        .switch {
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .switch input {
+            appearance: none;
+            width: 30px;
+            height: 18px;
+            border-radius: 9px;
+            background: var(--line-strong);
+            position: relative;
+            margin: 0;
+            cursor: pointer;
+            transition: background .15s;
+        }
+
+        .switch input::after {
+            content: "";
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #fff;
+            transition: transform .15s;
+        }
+
+        .switch input:checked {
+            background: var(--indigo);
+        }
+
+        .switch input:checked::after {
+            transform: translateX(12px);
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            height: 38px;
+            padding: 0 16px;
+            border-radius: 10px;
+            border: 1px solid var(--line-strong);
+            background: var(--surface-2);
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .btn:hover {
+            border-color: var(--accent);
+        }
+
+        .btn.primary {
+            border: none;
+            color: #fff;
+            background: linear-gradient(135deg, var(--indigo), #4a8fe0);
+        }
+
+        .btn.primary:hover {
+            filter: brightness(1.1);
+        }
+
+        .btn.ghost {
+            background: none;
+            border-color: transparent;
+            color: var(--muted);
+        }
+
+        .btn.ghost:hover {
+            color: var(--text);
+        }
+
+        .btn.danger {
+            color: var(--bad);
+        }
+
+        .btn.danger:hover {
+            border-color: var(--bad);
+        }
+
+        .icon-btn {
+            display: grid;
+            place-items: center;
+            width: 32px;
+            height: 32px;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            background: none;
+            color: var(--muted);
+        }
+
+        .icon-btn:hover {
+            color: var(--text);
+            background: var(--surface-2);
+            border-color: var(--line-strong);
+        }
+
+        .icon-btn.danger:hover {
+            color: var(--bad);
+        }
+
+        /* ---------- cards ---------- */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+        }
+
+        .card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 18px 22px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .card-head h2 {
+            margin: 0;
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .card-head small {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .card-body {
+            padding: 22px;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .stat {
+            padding: 18px 20px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .stat .ico {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            display: grid;
+            place-items: center;
+            background: rgba(124, 131, 255, 0.12);
+            color: var(--accent);
+        }
+
+        .stat.teal .ico {
+            background: rgba(45, 212, 191, 0.12);
+            color: var(--teal);
+        }
+
+        .stat.red .ico {
+            background: rgba(248, 113, 113, 0.12);
+            color: var(--bad);
+        }
+
+        .stat b {
+            display: block;
+            font-size: 24px;
+            line-height: 1.1;
+            font-weight: 700;
+        }
+
+        .stat span {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 360px 1fr;
+            gap: 20px;
+            align-items: start;
+        }
+
+        /* ---------- form ---------- */
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .field label {
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .row2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        input[type=text],
+        input[type=date],
+        input[type=time],
+        select {
+            width: 100%;
+            height: 42px;
+            padding: 0 12px;
+            border-radius: 10px;
+            border: 1px solid var(--line-strong);
+            background: #0a0c24;
+            color: var(--text);
+        }
+
+        input::placeholder {
+            color: var(--faint);
+        }
+
+        input:hover,
+        select:hover {
+            border-color: #3a3f78;
+        }
+
+        input:focus,
+        select:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(124, 131, 255, 0.18);
+        }
+
+        .form-status {
+            min-height: 18px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .form-status.err {
+            color: var(--bad);
+        }
+
+        .form-status.ok {
+            color: var(--ok);
+        }
+
+        /* ---------- lists ---------- */
+        ul.list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .task {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 14px 22px;
+            border-top: 1px solid var(--line);
+        }
+
+        .task:first-child {
+            border-top: none;
+        }
+
+        .task:hover {
+            background: rgba(124, 131, 255, 0.04);
+        }
+
+        .bar {
+            width: 4px;
+            align-self: stretch;
+            border-radius: 2px;
+            background: var(--warn);
+            flex: none;
+        }
+
+        .bar.high {
+            background: var(--bad);
+        }
+
+        .bar.low {
+            background: var(--teal);
+        }
+
+        .task-main {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .task-title {
+            font-weight: 600;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .task.done .task-title {
+            color: var(--faint);
+            text-decoration: line-through;
+        }
+
+        .task-meta {
+            margin-top: 2px;
+            color: var(--muted);
+            font-size: 12px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px 14px;
+        }
+
+        .task-meta span {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .task-meta svg.i {
+            width: 13px;
+            height: 13px;
+        }
+
+        .badge {
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 600;
+            background: var(--surface-2);
+            color: var(--muted);
+            border: 1px solid var(--line-strong);
+            white-space: nowrap;
+        }
+
+        .badge.high {
+            color: var(--bad);
+            border-color: rgba(248, 113, 113, 0.35);
+        }
+
+        .badge.medium {
+            color: var(--warn);
+            border-color: rgba(251, 191, 36, 0.35);
+        }
+
+        .badge.low {
+            color: var(--teal);
+            border-color: rgba(45, 212, 191, 0.35);
+        }
+
+        .badge.done {
+            color: var(--ok);
+            border-color: rgba(52, 211, 153, 0.35);
+        }
+
+        .task-actions {
+            display: flex;
+            gap: 2px;
+            flex: none;
+        }
+
+        .remind {
+            display: flex;
+            gap: 14px;
+            padding: 16px 22px;
+            border-top: 1px solid var(--line);
+        }
+
+        .remind:first-child {
+            border-top: none;
+        }
+
+        .remind .ring {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            flex: none;
+            background: rgba(124, 131, 255, 0.12);
+            color: var(--accent);
+        }
+
+        .remind .t {
+            font-weight: 600;
+        }
+
+        .remind .m {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .remind .w {
+            color: var(--faint);
+            font-size: 12px;
+            margin-top: 2px;
+        }
+
+        .empty {
+            padding: 44px 22px;
+            text-align: center;
+            color: var(--muted);
+        }
+
+        .empty .ring {
+            width: 48px;
+            height: 48px;
+            margin: 0 auto 12px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: var(--surface-2);
+            color: var(--accent);
+        }
+
+        .empty b {
+            display: block;
+            color: var(--text);
+            font-size: 14px;
+            margin-bottom: 2px;
+        }
+
+        .empty span {
+            font-size: 13px;
+        }
+
+        /* ---------- pairing ---------- */
+        .pair-grid {
+            display: grid;
+            grid-template-columns: 1.1fr 0.9fr;
+            gap: 20px;
+            align-items: start;
+        }
+
+        .code-groups {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin: 6px 0 18px;
+        }
+
+        .code-groups span {
+            padding: 14px 0;
+            text-align: center;
+            border: 1px solid var(--line-strong);
+            border-radius: 12px;
+            background: #0a0c24;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+        }
+
+        .btn-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .steps {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            counter-reset: s;
+        }
+
+        .steps li {
+            display: flex;
+            gap: 14px;
+            color: var(--muted);
+            counter-increment: s;
+        }
+
+        .steps li::before {
+            content: counter(s);
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            flex: none;
+            display: grid;
+            place-items: center;
+            background: var(--surface-2);
+            border: 1px solid var(--line-strong);
+            color: var(--accent);
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .steps b {
+            color: var(--text);
+            font-weight: 600;
+        }
+
+        .note {
+            margin: 14px 0 0;
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.6;
+        }
+
+        .perm-line {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .perm-msg {
+            margin: 10px 0 0;
+            color: var(--bad);
+            font-size: 13px;
+        }
+
+        /* ---------- modal + toast ---------- */
+        .modal-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            display: grid;
+            place-items: center;
+            padding: 20px;
+            background: rgba(5, 6, 26, 0.75);
+            backdrop-filter: blur(4px);
+        }
+
+        .modal {
+            width: 100%;
+            max-width: 440px;
+            background: var(--surface);
+            border: 1px solid var(--line-strong);
+            border-radius: var(--radius);
+        }
+
+        .modal .card-body {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .modal-foot {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            padding: 0 22px 22px;
+        }
+
+        #toast {
+            position: fixed;
+            right: 24px;
+            bottom: 24px;
+            z-index: 60;
+            max-width: 360px;
+            display: flex;
+            gap: 12px;
+            padding: 14px 16px;
+            border-radius: 14px;
+            background: var(--surface-2);
+            border: 1px solid var(--line-strong);
+            box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+            transform: translateY(24px);
+            opacity: 0;
+            pointer-events: none;
+            transition: transform .22s ease, opacity .22s ease;
+        }
+
+        #toast.show {
+            transform: none;
+            opacity: 1;
+        }
+
+        #toast .ring {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: rgba(124, 131, 255, 0.15);
+            color: var(--accent);
+            flex: none;
+        }
+
+        #toast .t {
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        #toast .m {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        /* ---------- responsive ---------- */
+        @media (max-width: 1000px) {
+
+            .grid-2,
+            .pair-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 860px) {
+            .app {
+                grid-template-columns: 1fr;
+            }
+
+            .sidebar {
+                position: static;
+                height: auto;
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                padding: 14px 16px;
+                gap: 12px;
+                border-right: none;
+                border-bottom: 1px solid var(--line);
+            }
+
+            nav {
+                flex-direction: row;
+                gap: 4px;
+            }
+
+            .nav-btn span.lbl {
+                display: none;
+            }
+
+            .side-foot {
+                display: none;
+            }
+
+            .top {
+                position: static;
+                padding: 18px 16px;
+            }
+
+            main {
+                padding: 20px 16px 48px;
+            }
+
+            .stats {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                transition: none !important;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app">
+
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="orb" aria-hidden="true"><svg viewBox="0 0 24 24">
+                        <path d="M5 12.5l5 5 9-10" />
+                    </svg></div>
+                <div><b>AuraTask</b><span>Desktop companion</span></div>
+            </div>
+
+            <nav aria-label="Sections">
+                <button class="nav-btn active" data-view="tasks">
+                    <svg class="i" viewBox="0 0 24 24">
+                        <path d="M9 11l3 3L22 4" />
+                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                    </svg>
+                    <span class="lbl">Tasks</span>
+                </button>
+                <button class="nav-btn" data-view="reminders">
+                    <svg class="i" viewBox="0 0 24 24">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                    <span class="lbl">Reminders</span>
+                    <span class="nav-badge" id="navBadge" hidden>0</span>
+                </button>
+                <button class="nav-btn" data-view="pairing">
+                    <svg class="i" viewBox="0 0 24 24">
+                        <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                        <line x1="12" y1="18" x2="12.01" y2="18" />
+                    </svg>
+                    <span class="lbl">Pairing</span>
+                </button>
+            </nav>
+
+            <div class="side-foot">Your phone and this laptop stay linked while this tab is open. Keep it in the
+                background.</div>
+        </aside>
+
+        <div class="content">
+            <header class="top">
+                <div>
+                    <h1 id="pageTitle">Tasks</h1>
+                    <p id="pageSub">Create tasks here and see what is on your phone.</p>
+                </div>
+                <div class="top-actions">
+                    <span class="pill" id="statusPill"><span class="dot" id="dot"></span><span
+                            id="statusText">Connecting...</span></span>
+                    <label class="pill switch"><input type="checkbox" id="sound" checked> Sound</label>
+                    <button class="btn primary js-allow" hidden>
+                        <svg class="i" viewBox="0 0 24 24">
+                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        </svg>
+                        Enable notifications
+                    </button>
+                </div>
+            </header>
+
+            <main>
+                <!-- ================= TASKS ================= -->
+                <section id="view-tasks">
+                    <div class="stats">
+                        <div class="card stat">
+                            <div class="ico"><svg class="i" viewBox="0 0 24 24">
+                                    <path d="M9 11l3 3L22 4" />
+                                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                                </svg></div>
+                            <div><b id="statOpen">0</b><span>Open tasks</span></div>
+                        </div>
+                        <div class="card stat teal">
+                            <div class="ico"><svg class="i" viewBox="0 0 24 24">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                                    <line x1="16" y1="2" x2="16" y2="6" />
+                                    <line x1="8" y1="2" x2="8" y2="6" />
+                                    <line x1="3" y1="10" x2="21" y2="10" />
+                                </svg></div>
+                            <div><b id="statToday">0</b><span>Due today</span></div>
+                        </div>
+                        <div class="card stat red">
+                            <div class="ico"><svg class="i" viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <polyline points="12 6 12 12 16 14" />
+                                </svg></div>
+                            <div><b id="statLate">0</b><span>Overdue</span></div>
+                        </div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-head">
+                                <h2>New task</h2>
+                            </div>
+                            <div class="card-body">
+                                <form id="taskForm" autocomplete="off">
+                                    <div class="field"><label for="taskTitle">Title</label><input id="taskTitle"
+                                            type="text" placeholder="e.g. Call Alex" maxlength="120"></div>
+                                    <div class="row2">
+                                        <div class="field"><label for="taskDate">Due date</label><input id="taskDate"
+                                                type="date"></div>
+                                        <div class="field"><label for="taskTime">Time</label><input id="taskTime"
+                                                type="time" value="18:00"></div>
+                                    </div>
+                                    <div class="row2">
+                                        <div class="field"><label for="taskPriority">Priority</label>
+                                            <select id="taskPriority">
+                                                <option value="medium">Medium</option>
+                                                <option value="high">Critical</option>
+                                                <option value="low">Low</option>
+                                            </select>
+                                        </div>
+                                        <div class="field"><label for="taskReminder">Reminder</label>
+                                            <select id="taskReminder">
+                                                <option value="0">At deadline</option>
+                                                <option value="5">5 min before</option>
+                                                <option value="10" selected>10 min before</option>
+                                                <option value="15">15 min before</option>
+                                                <option value="30">30 min before</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <button type="submit" class="btn primary" id="sendTask">
+                                        <svg class="i" viewBox="0 0 24 24">
+                                            <line x1="22" y1="2" x2="11" y2="13" />
+                                            <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                                        </svg>
+                                        Send to phone
+                                    </button>
+                                    <div class="form-status" id="taskSendStatus" role="status"></div>
+                                </form>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-head">
+                                <h2>Your tasks</h2><small id="tasksCount">0 tasks</small>
+                            </div>
+                            <ul class="list" id="tasksList"></ul>
+                            <div class="empty" id="tasksEmpty">
+                                <div class="ring"><svg class="i" viewBox="0 0 24 24">
+                                        <path d="M9 11l3 3L22 4" />
+                                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                                    </svg></div>
+                                <b>No tasks synced yet</b><span>Open AuraTask on your phone and they will appear
+                                    here.</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ================= REMINDERS ================= -->
+                <section id="view-reminders" hidden>
+                    <div class="card">
+                        <div class="card-head">
+                            <h2>Recent reminders</h2><button class="btn ghost" id="clear">Clear all</button>
+                        </div>
+                        <ul class="list" id="list"></ul>
+                        <div class="empty" id="empty">
+                            <div class="ring"><svg class="i" viewBox="0 0 24 24">
+                                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                                </svg></div>
+                            <b>No reminders yet</b><span>When a reminder fires on your phone, it shows up here.</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ================= PAIRING ================= -->
+                <section id="view-pairing" hidden>
+                    <div class="pair-grid">
+                        <div style="display:flex;flex-direction:column;gap:20px">
+                            <div class="card">
+                                <div class="card-head">
+                                    <h2>Pairing code</h2><small>Keep it private</small>
+                                </div>
+                                <div class="card-body">
+                                    <div class="code-groups" id="codeGroups"></div>
+                                    <div class="btn-row">
+                                        <button class="btn" id="copy"><svg class="i" viewBox="0 0 24 24">
+                                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                            </svg><span id="copyLbl">Copy code</span></button>
+                                        <button class="btn" id="test"><svg class="i" viewBox="0 0 24 24">
+                                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                                                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                                            </svg>Test alert</button>
+                                        <button class="btn ghost danger" id="newCode"><svg class="i"
+                                                viewBox="0 0 24 24">
+                                                <polyline points="23 4 23 10 17 10" />
+                                                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                                            </svg>New code</button>
+                                    </div>
+                                    <p class="note">Only a phone that has this exact code can send alerts to this page,
+                                        and only this page can read them. If the code leaks, make a new one.</p>
+                                </div>
+                            </div>
+
+                            <div class="card">
+                                <div class="card-head">
+                                    <h2>Desktop notifications</h2>
+                                </div>
+                                <div class="card-body">
+                                    <div class="perm-line">
+                                        <span class="pill" id="permPill"><span class="dot" id="permDot"></span><span
+                                                id="permLabel">Checking...</span></span>
+                                        <button class="btn primary js-allow" hidden>Enable notifications</button>
+                                    </div>
+                                    <p class="perm-msg" id="permText" hidden></p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-head">
+                                <h2>How it works</h2>
+                            </div>
+                            <div class="card-body">
+                                <ol class="steps">
+                                    <li>
+                                        <div><b>Copy the pairing code.</b><br>Use the button on the left.</div>
+                                    </li>
+                                    <li>
+                                        <div><b>Enter it on your phone.</b><br>AuraTask, Settings, Laptop alerts.</div>
+                                    </li>
+                                    <li>
+                                        <div><b>Enable notifications.</b><br>Keep this tab open. Reminders pop up over
+                                            any app.</div>
+                                    </li>
+                                    <li>
+                                        <div><b>Add tasks from here.</b><br>New tasks are sent to your phone within
+                                            seconds.</div>
+                                    </li>
+                                </ol>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- edit modal -->
+    <div class="modal-bg" id="editModal" hidden>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editHeading">
+            <div class="card-head">
+                <h2 id="editHeading">Edit task</h2>
+            </div>
+            <div class="card-body">
+                <div class="field"><label for="editTitle">Title</label><input id="editTitle" type="text"
+                        maxlength="120"></div>
+                <div class="row2">
+                    <div class="field"><label for="editDate">Due date</label><input id="editDate" type="date"></div>
+                    <div class="field"><label for="editTime">Time</label><input id="editTime" type="time"></div>
+                </div>
+                <div class="row2">
+                    <div class="field"><label for="editPriority">Priority</label>
+                        <select id="editPriority">
+                            <option value="medium">Medium</option>
+                            <option value="high">Critical</option>
+                            <option value="low">Low</option>
+                        </select>
+                    </div>
+                    <div class="field"><label for="editReminder">Reminder</label>
+                        <select id="editReminder">
+                            <option value="0">At deadline</option>
+                            <option value="5">5 min before</option>
+                            <option value="10">10 min before</option>
+                            <option value="15">15 min before</option>
+                            <option value="30">30 min before</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-foot"><button class="btn ghost" id="editCancel">Cancel</button><button class="btn primary"
+                    id="editSave">Save changes</button></div>
+        </div>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite">
+        <div class="ring"><svg class="i" viewBox="0 0 24 24">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg></div>
+        <div>
+            <div class="t" id="toastT"></div>
+            <div class="m" id="toastM"></div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            var ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I, L, O, 0, 1 (easy to read)
+            var NTFY = 'https://ntfy.sh';
+            var LS = { code: 'aura_code', sound: 'aura_sound', log: 'aura_history' };
+            var VIEWS = ['tasks', 'reminders', 'pairing'];
+            var TITLES = { tasks: 'Tasks', reminders: 'Reminders', pairing: 'Pairing' };
+            var SUBS = {
+                tasks: 'Create tasks here and see what is on your phone.',
+                reminders: 'Reminders that fired on your phone.',
+                pairing: 'Link this laptop to your phone.'
+            };
+            var ICON = {
+                cal: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+                clock: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+                bell: '<svg class="i" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+                edit: '<svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
+                trash: '<svg class="i" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>'
+            };
+
+            var $ = function (id) { return document.getElementById(id); };
+            var es = null;
+            var reconnectTimer = null;
+            var lastSeen = Math.floor(Date.now() / 1000);
+            var seenIds = new Set();
+            var unreadTab = 0;
+            var unreadReminders = 0;
+            var currentView = 'tasks';
+            var audioCtx = null;
+            var toastTimer = null;
+            var log = [];
+            var TASKS_LS_KEY = 'auratask.tasks';
+            var syncedTasks = [];
+            try { syncedTasks = JSON.parse(load(TASKS_LS_KEY, '[]')) || []; } catch (e) { syncedTasks = []; }
+            var editingTaskId = null;
+
+            /* ---------- helpers ---------- */
+            function load(key, fallback) {
+                try { var v = localStorage.getItem(key); return v === null ? fallback : v; } catch (e) { return fallback; }
+            }
+            function save(key, value) {
+                try { localStorage.setItem(key, value); } catch (e) { /* storage may be blocked */ }
+            }
+            function el(tag, cls, text) {
+                var n = document.createElement(tag);
+                if (cls) n.className = cls;
+                if (text !== undefined) n.textContent = text;
+                return n;
+            }
+            function localISO(d) {
+                var m = String(d.getMonth() + 1); if (m.length < 2) m = '0' + m;
+                var day = String(d.getDate()); if (day.length < 2) day = '0' + day;
+                return d.getFullYear() + '-' + m + '-' + day;
+            }
+            function ago(sec) {
+                var diff = Math.max(0, Math.floor(Date.now() / 1000) - sec);
+                if (diff < 60) return 'Just now';
+                if (diff < 3600) return Math.floor(diff / 60) + ' min ago';
+                if (diff < 86400) return Math.floor(diff / 3600) + ' h ago';
+                return new Date(sec * 1000).toLocaleDateString();
+            }
+            var todayStr = localISO(new Date());
+
+            /* ---------- pairing code ---------- */
+            function generateCode() {
+                var out = [];
+                while (out.length < 16) {
+                    var bytes = new Uint8Array(32);
+                    crypto.getRandomValues(bytes);
+                    for (var i = 0; i < bytes.length && out.length < 16; i++) {
+                        if (bytes[i] < 248) out.push(ALPHABET[bytes[i] % 31]); // 248 = 31 * 8, avoids bias
+                    }
+                }
+                return out.join('');
+            }
+            function pretty(c) { return c.match(/.{4}/g).join('-'); }
+            function topicFor(c) { return 'auratask-' + c.toLowerCase(); }
+
+            var code = load(LS.code, '');
+            if (!/^[A-Z2-9]{16}$/.test(code)) { code = generateCode(); save(LS.code, code); }
+
+            function renderCode() {
+                var box = $('codeGroups');
+                box.innerHTML = '';
+                code.match(/.{4}/g).forEach(function (g) { box.appendChild(el('span', '', g)); });
+            }
+
+            /* ---------- views ---------- */
+            function showView(name) {
+                if (VIEWS.indexOf(name) < 0) name = 'tasks';
+                currentView = name;
+                VIEWS.forEach(function (v) {
+                    $('view-' + v).hidden = v !== name;
+                    document.querySelector('[data-view="' + v + '"]').classList.toggle('active', v === name);
+                });
+                $('pageTitle').textContent = TITLES[name];
+                $('pageSub').textContent = SUBS[name];
+                if (name === 'reminders') { unreadReminders = 0; updateNavBadge(); }
+                if (location.hash !== '#' + name) { try { location.hash = name; } catch (e) { /* ignore */ } }
+            }
+            document.querySelectorAll('.nav-btn').forEach(function (b) {
+                b.addEventListener('click', function () { showView(b.getAttribute('data-view')); });
+            });
+            window.addEventListener('hashchange', function () { showView(location.hash.replace('#', '')); });
+
+            function updateNavBadge() {
+                var b = $('navBadge');
+                b.textContent = String(unreadReminders);
+                b.hidden = unreadReminders === 0;
+            }
+
+            /* ---------- tasks ---------- */
+            function postInbox(payload) {
+                return fetch(NTFY + '/' + topicFor(code) + '-inbox', { method: 'POST', body: JSON.stringify(payload) });
+            }
+
+            function sortedTasks() {
+                return syncedTasks.slice().sort(function (a, b) {
+                    var ad = a.status === 'done' || a.status === 'dropped' ? 1 : 0;
+                    var bd = b.status === 'done' || b.status === 'dropped' ? 1 : 0;
+                    if (ad !== bd) return ad - bd;
+                    var ka = (a.due_date || '9999') + ' ' + (a.deadline_time || '99:99');
+                    var kb = (b.due_date || '9999') + ' ' + (b.deadline_time || '99:99');
+                    return ka < kb ? -1 : ka > kb ? 1 : 0;
+                });
+            }
+
+            function renderStats() {
+                var open = 0, today = 0, late = 0;
+                syncedTasks.forEach(function (t) {
+                    if (t.status === 'done' || t.status === 'dropped') return;
+                    open++;
+                    if (t.due_date === todayStr) today++;
+                    else if (t.due_date && t.due_date < todayStr) late++;
+                });
+                $('statOpen').textContent = open;
+                $('statToday').textContent = today;
+                $('statLate').textContent = late;
+            }
+
+            function renderTasks() {
+                save(TASKS_LS_KEY, JSON.stringify(syncedTasks));
+                var ul = $('tasksList');
+                ul.innerHTML = '';
+                $('tasksEmpty').hidden = syncedTasks.length > 0;
+                $('tasksCount').textContent = syncedTasks.length + (syncedTasks.length === 1 ? ' task' : ' tasks');
+                renderStats();
+
+                sortedTasks().forEach(function (t) {
+                    var pr = t.priority || 'medium';
+                    var finished = t.status === 'done' || t.status === 'dropped';
+                    var li = el('li', 'task' + (finished ? ' done' : ''));
+                    li.appendChild(el('span', 'bar ' + pr));
+
+                    var main = el('div', 'task-main');
+                    main.appendChild(el('div', 'task-title', t.title || 'Untitled'));
+                    var meta = el('div', 'task-meta');
+                    var d = el('span'); d.innerHTML = ICON.cal; d.appendChild(document.createTextNode(t.due_date || 'No date'));
+                    var tm = el('span'); tm.innerHTML = ICON.clock; tm.appendChild(document.createTextNode(t.deadline_time || '--:--'));
+                    meta.appendChild(d); meta.appendChild(tm);
+                    if (t.reminder_interval_minutes) {
+                        var rm = el('span'); rm.innerHTML = ICON.bell; rm.appendChild(document.createTextNode(t.reminder_interval_minutes + ' min before'));
+                        meta.appendChild(rm);
+                    }
+                    main.appendChild(meta);
+                    li.appendChild(main);
+
+                    if (t.status === 'done') li.appendChild(el('span', 'badge done', 'Done'));
+                    else if (t.status === 'dropped') li.appendChild(el('span', 'badge', 'Dropped'));
+                    else li.appendChild(el('span', 'badge ' + pr, pr === 'high' ? 'Critical' : pr === 'low' ? 'Low' : 'Medium'));
+
+                    var taskId = t.id || ('local-' + (t.title || ''));
+                    var actions = el('div', 'task-actions');
+                    var editBtn = el('button', 'icon-btn'); editBtn.innerHTML = ICON.edit; editBtn.title = 'Edit'; editBtn.setAttribute('aria-label', 'Edit task');
+                    editBtn.addEventListener('click', function () { openEdit(Object.assign({}, t, { id: taskId })); });
+                    var delBtn = el('button', 'icon-btn danger'); delBtn.innerHTML = ICON.trash; delBtn.title = 'Delete'; delBtn.setAttribute('aria-label', 'Delete task');
+                    delBtn.addEventListener('click', function () {
+                        if (!window.confirm('Delete "' + (t.title || 'this task') + '"?')) return;
+                        syncedTasks = syncedTasks.filter(function (x) { return (x.id || ('local-' + (x.title || ''))) !== taskId; });
+                        renderTasks();
+                        if (t.id) postInbox({ type: 'delete_task', taskId: t.id });
+                    });
+                    actions.appendChild(editBtn); actions.appendChild(delBtn);
+                    li.appendChild(actions);
+                    ul.appendChild(li);
+                });
+            }
+
+            function openEdit(t) {
+                editingTaskId = t.id;
+                $('editTitle').value = t.title || '';
+                $('editDate').value = t.due_date || todayStr;
+                $('editTime').value = t.deadline_time || '18:00';
+                $('editPriority').value = t.priority || 'medium';
+                $('editReminder').value = String(t.reminder_interval_minutes || 0);
+                $('editModal').hidden = false;
+                $('editTitle').focus();
+            }
+            function closeEdit() { $('editModal').hidden = true; editingTaskId = null; }
+            $('editCancel').addEventListener('click', closeEdit);
+            $('editModal').addEventListener('click', function (e) { if (e.target === $('editModal')) closeEdit(); });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('editModal').hidden) closeEdit(); });
+            $('editSave').addEventListener('click', function () {
+                if (!editingTaskId) return;
+                var newTitle = $('editTitle').value.trim();
+                if (!newTitle) { $('editTitle').focus(); return; }
+                var updates = {
+                    type: 'update_task',
+                    taskId: editingTaskId,
+                    title: newTitle,
+                    due_date: $('editDate').value || todayStr,
+                    deadline_time: $('editTime').value || '18:00',
+                    priority: $('editPriority').value || 'medium',
+                    reminder_interval_minutes: Number($('editReminder').value || '0')
+                };
+                var id = editingTaskId;
+                syncedTasks = syncedTasks.map(function (t) {
+                    var tid = t.id || ('local-' + (t.title || ''));
+                    return tid === id ? Object.assign({}, t, {
+                        title: updates.title, due_date: updates.due_date, deadline_time: updates.deadline_time,
+                        priority: updates.priority, reminder_interval_minutes: updates.reminder_interval_minutes
+                    }) : t;
+                });
+                renderTasks();
+                closeEdit();
+                postInbox(updates);
+            });
+
+            function pollTasks() {
+                fetch(NTFY + '/' + topicFor(code) + '-tasks/json?poll=1&since=all')
+                    .then(function (r) { return r.ok ? r.text() : ''; })
+                    .then(function (txt) {
+                        if (!txt) return;
+                        var lines = txt.trim().split('\n');
+                        for (var i = lines.length - 1; i >= 0; i--) {
+                            try {
+                                var evt = JSON.parse(lines[i]);
+                                if (evt.event === 'message' && evt.message) {
+                                    var p = JSON.parse(evt.message);
+                                    if (p.type === 'tasks_sync' && Array.isArray(p.tasks)) {
+                                        syncedTasks = p.tasks;
+                                        renderTasks();
+                                        phoneConnected = true;
+                                        setStatus('ok', 'Phone connected');
+                                        break;
+                                    }
+                                }
+                            } catch (e) { /* skip bad line */ }
+                        }
+                    })
+                    .catch(function () { /* offline: try again next time */ });
+            }
+
+            /* ---------- add task to phone ---------- */
+            $('taskDate').value = todayStr;
+            $('taskDate').min = todayStr;
+            function formStatus(text, kind) {
+                var s = $('taskSendStatus');
+                s.textContent = text;
+                s.className = 'form-status' + (kind ? ' ' + kind : '');
+            }
+            $('taskForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                var title = $('taskTitle').value.trim();
+                if (!title) { formStatus('Please enter a task title.', 'err'); $('taskTitle').focus(); return; }
+                var task = {
+                    type: 'create_task',
+                    title: title,
+                    due_date: $('taskDate').value || todayStr,
+                    deadline_time: $('taskTime').value || '18:00',
+                    priority: $('taskPriority').value || 'medium',
+                    reminder_interval_minutes: Number($('taskReminder').value || '0')
+                };
+                formStatus('Sending...', '');
+                $('sendTask').disabled = true;
+                postInbox(task).then(function (r) {
+                    if (r.ok) {
+                        syncedTasks.unshift({ title: task.title, due_date: task.due_date, deadline_time: task.deadline_time, priority: task.priority, reminder_interval_minutes: task.reminder_interval_minutes, status: 'todo' });
+                        renderTasks();
+                        $('taskTitle').value = '';
+                        formStatus('Sent. Your phone will add it within a few seconds.', 'ok');
+                    } else {
+                        formStatus('Could not send. Check your connection.', 'err');
+                    }
+                }).catch(function () {
+                    formStatus('Could not send. Check your connection.', 'err');
+                }).then(function () { $('sendTask').disabled = false; });
+            });
+
+            /* ---------- reminders log ---------- */
+            try { log = JSON.parse(load(LS.log, '[]')) || []; } catch (e) { log = []; }
+            function renderLog() {
+                var list = $('list');
+                list.innerHTML = '';
+                log.forEach(function (h) {
+                    var li = el('li', 'remind');
+                    var ring = el('div', 'ring'); ring.innerHTML = ICON.bell;
+                    var box = el('div');
+                    box.appendChild(el('div', 't', h.title));
+                    if (h.body) box.appendChild(el('div', 'm', h.body));
+                    box.appendChild(el('div', 'w', ago(h.time)));
+                    li.appendChild(ring); li.appendChild(box);
+                    list.appendChild(li);
+                });
+                $('empty').hidden = log.length > 0;
+                $('clear').hidden = log.length === 0;
+            }
+            function remember(entry) {
+                log.unshift(entry);
+                log = log.slice(0, 30);
+                save(LS.log, JSON.stringify(log));
+                renderLog();
+            }
+            $('clear').addEventListener('click', function () { log = []; save(LS.log, '[]'); renderLog(); });
+
+            /* ---------- sound ---------- */
+            $('sound').checked = load(LS.sound, '1') === '1';
+            $('sound').addEventListener('change', function () { save(LS.sound, this.checked ? '1' : '0'); });
+
+            function unlockAudio() {
+                try {
+                    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+                    if (audioCtx.state === 'suspended') audioCtx.resume();
+                } catch (e) { /* no audio support */ }
+            }
+            function beep() {
+                if (!$('sound').checked || !audioCtx) return;
+                [880, 880, 1175].forEach(function (freq, i) {
+                    var o = audioCtx.createOscillator();
+                    var g = audioCtx.createGain();
+                    o.type = 'sine';
+                    o.frequency.value = freq;
+                    o.connect(g); g.connect(audioCtx.destination);
+                    var start = audioCtx.currentTime + i * 0.28;
+                    g.gain.setValueAtTime(0.0001, start);
+                    g.gain.exponentialRampToValueAtTime(0.3, start + 0.03);
+                    g.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+                    o.start(start); o.stop(start + 0.25);
+                });
+            }
+
+            /* ---------- notifications ---------- */
+            function updatePermission() {
+                var supported = 'Notification' in window;
+                var perm = supported ? Notification.permission : 'unsupported';
+                document.querySelectorAll('.js-allow').forEach(function (b) { b.hidden = perm !== 'default'; });
+
+                var dot = $('permDot'), label = $('permLabel'), note = $('permText');
+                dot.className = 'dot';
+                note.hidden = true;
+                if (perm === 'granted') { dot.classList.add('ok'); label.textContent = 'Notifications on'; }
+                else if (perm === 'denied') {
+                    dot.classList.add('bad'); label.textContent = 'Notifications blocked';
+                    note.textContent = 'Click the lock icon in the address bar, allow Notifications, then reload this page.';
+                    note.hidden = false;
+                } else if (perm === 'unsupported') {
+                    dot.classList.add('bad'); label.textContent = 'Not supported';
+                    note.textContent = 'This browser cannot show desktop notifications. Alerts will still appear on this page.';
+                    note.hidden = false;
+                } else { label.textContent = 'Not enabled yet'; }
+            }
+            document.querySelectorAll('.js-allow').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    unlockAudio();
+                    if (!('Notification' in window)) { updatePermission(); return; }
+                    Notification.requestPermission().then(updatePermission);
+                });
+            });
+
+            function showToast(title, body) {
+                $('toastT').textContent = title;
+                $('toastM').textContent = body;
+                $('toast').classList.add('show');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(function () { $('toast').classList.remove('show'); }, 7000);
+            }
+
+            function updateBadge() {
+                document.title = unreadTab > 0 ? '(' + unreadTab + ') AuraTask Alerts' : 'AuraTask Alerts';
+            }
+            function clearUnread() { unreadTab = 0; updateBadge(); }
+            window.addEventListener('focus', clearUnread);
+            document.addEventListener('visibilitychange', function () { if (!document.hidden) clearUnread(); });
+
+            function handleAlert(msg) {
+                if (msg.id && seenIds.has(msg.id)) return;
+                if (msg.id) seenIds.add(msg.id);
+
+                var title = msg.title || 'AuraTask reminder';
+                var body = msg.message || '';
+                var time = msg.time || Math.floor(Date.now() / 1000);
+                if (time > lastSeen) lastSeen = time;
+
+                remember({ title: title, body: body, time: time });
+                showToast(title, body);
+                beep();
+
+                if (currentView !== 'reminders') { unreadReminders++; updateNavBadge(); }
+                if (document.hidden || !document.hasFocus()) { unreadTab++; updateBadge(); }
+
+                if ('Notification' in window && Notification.permission === 'granted') {
+                    try {
+                        var n = new Notification(title, { body: body, tag: msg.id || String(time), requireInteraction: true });
+                        n.onclick = function () { window.focus(); n.close(); };
+                    } catch (e) { /* some browsers need a service worker; the in-page toast still works */ }
+                }
+            }
+
+            /* ---------- connection to the relay ---------- */
+            var phoneConnected = false;
+            function setStatus(kind, text) {
+                $('dot').className = 'dot' + (kind === 'ok' ? ' ok' : kind === 'bad' ? ' bad' : '');
+                $('statusText').textContent = text;
+            }
+            function connect() {
+                if (es) { es.close(); es = null; }
+                clearTimeout(reconnectTimer);
+                setStatus('wait', 'Connecting...');
+
+                es = new EventSource(NTFY + '/' + topicFor(code) + '/sse?since=' + lastSeen);
+                es.onopen = function () {
+                    setStatus(phoneConnected ? 'ok' : 'wait', phoneConnected ? 'Phone connected' : 'Waiting for phone...');
+                };
+                es.onmessage = function (e) {
+                    var data;
+                    try { data = JSON.parse(e.data); } catch (err) { return; }
+                    if (data.event === 'message') {
+                        phoneConnected = true;
+                        setStatus('ok', 'Phone connected');
+                        handleAlert(data);
+                    }
+                };
+                es.onerror = function () {
+                    setStatus('bad', 'Reconnecting...');
+                    if (es && es.readyState === 2) { reconnectTimer = setTimeout(connect, 5000); }
+                };
+            }
+            window.addEventListener('online', connect);
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden && (!es || es.readyState !== 1)) connect();
+            });
+
+            /* ---------- pairing buttons ---------- */
+            $('copy').addEventListener('click', function () {
+                var text = pretty(code);
+                var done = function () { $('copyLbl').textContent = 'Copied'; setTimeout(function () { $('copyLbl').textContent = 'Copy code'; }, 1500); };
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(done, function () { window.prompt('Copy this code:', text); });
+                } else { window.prompt('Copy this code:', text); }
+            });
+
+            $('newCode').addEventListener('click', function () {
+                if (!window.confirm('Make a new code? Your phone will stop sending alerts here until you enter the new code on it.')) return;
+                postInbox({ type: 'unpair' });
+                phoneConnected = false;
+                code = generateCode();
+                save(LS.code, code);
+                renderCode();
+                lastSeen = Math.floor(Date.now() / 1000);
+                seenIds.clear();
+                syncedTasks = [];
+                renderTasks();
+                connect();
+                pollTasks();
+            });
+
+            $('test').addEventListener('click', function () {
+                unlockAudio();
+                handleAlert({ id: 'local-' + Date.now(), title: 'Test reminder', message: 'Your laptop is ready for alerts.', time: Math.floor(Date.now() / 1000) });
+            });
+
+            document.body.addEventListener('click', unlockAudio, { once: true });
+
+            /* ---------- start ---------- */
+            renderCode();
+            renderLog();
+            renderTasks();
+            updatePermission();
+            showView(location.hash.replace('#', '') || 'tasks');
+            connect();
+            pollTasks();
+            setInterval(pollTasks, 3000);
+            setInterval(renderLog, 60000); // keep "x min ago" fresh
+        })();
+    </script>
+</body>
+
+</html>

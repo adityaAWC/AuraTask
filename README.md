@@ -1,69 +1,75 @@
-# To-Do Reminder (Stage 1)
+# AuraTask
 
-A polished React Native + Expo Router mobile & web app shell for **To-Do Reminder** featuring:
-- Light & dark mode design system (`Plus Jakarta Sans` via `expo-font`, custom color/spacing/typography tokens, reusable UI kit)
-- 4-slide onboarding carousel with skip, progress dots, and **Watch Demo** (`expo-video` with play, pause, replay)
-- **Try Demo Mode** & **Continue as Guest**
-- **Google Sign-In** & **Sign in with Apple** (iOS only) with automatic mock fallback when OAuth credentials are absent
-- Protected route groups (`(auth)` and `(tabs)`) persisted via `expo-secure-store`
-- Main tabs: **Today**, **Pending**, **Add/Edit Task** (center button), and **Settings** (profile, theme toggle, working hours, Connect Telegram placeholder, logout)
+**Speak it. Get reminded.**
 
-## Folder Structure
+AuraTask is a voice-first, offline-capable To-Do & Reminder app built with **Expo (React Native + TypeScript + Expo Router)** for Android, iOS, and Web.
 
-```text
-To_Do_Reminder/
-├── assets/                 # App icons, splash screen, and demo.mp4 placeholder
-├── src/
-│   ├── app/
-│   │   ├── (auth)/         # Onboarding, Watch Demo, Login
-│   │   ├── (tabs)/         # Today, Pending, Add/Edit Task, Settings
-│   │   ├── _layout.tsx     # Fonts, SplashScreen, Providers, Route Guard
-│   │   └── index.tsx       # Initial loading redirect
-│   ├── components/         # TaskCard + ui/ (Button, Input, Card, Chip, Avatar, EmptyState, Skeleton)
-│   ├── constants/theme.ts  # Color tokens, priority colors, spacing, radius, typography, shadows
-│   ├── context/            # AuthContext, TasksContext, ThemeContext
-│   ├── hooks/              # useTheme, useIsDark
-│   ├── services/           # Mock tasks, Auth helpers, SecureStore/web storage wrapper
-│   ├── types/              # Shared TypeScript models
-│   └── utils/              # Haptics helpers
-├── .env.example            # OAuth environment variable placeholders
-└── app.json                # Expo config, splash screen, icons, plugins
-```
+---
+
+## Key Features
+
+- **Voice-First One-Go Task Creation**: Tap the animated orb (or type) and speak naturally—e.g. *"Remind me to go home at 6 o'clock in the evening and also remind me before 10 minutes"*.
+- **“Hello App” Wake Word**: Passive wake-word listener on Today, Pending, and Settings screens (Chrome/Edge Web & native APK/Dev builds).
+- **Gemini AI + Offline Fallback (BYOK)**:
+  - Optionally add your free Gemini API key in **Settings → Bring Your Own Key (Gemini AI)** or via `EXPO_PUBLIC_GEMINI_API_KEY` in `.env`.
+  - Automatically falls back to the built-in offline parser if offline or if the free-tier quota (`429`) is reached.
+- **Smart Reminders (Open & Closed App)**:
+  - Schedules a reminder **X minutes before** the deadline (if requested) plus **at the deadline** itself.
+  - **App Open**: Speaks the task aloud via `expo-speech` with **Done** and **Dismiss** options.
+  - **App Closed (APK / Dev Build)**: Fires scheduled OS notifications with spoken `voice_reminder.wav` audio and a **Done** action.
+- **Today, Pending & Calendar**:
+  - **Today**: Tasks due today sorted by priority (`Critical`, `Medium`, `Low`) and deadline, with a daily progress bar.
+  - **Pending**: Overdue tasks from earlier days with **Done**, **Extend** (warns at 3 extensions), and **Drop**.
+  - **Calendar**: View tasks on any date (past dates are view-only; backdated task creation is blocked).
+  - **Update & Delete**: Tap any unfinished task card to edit its details, or tap the trash icon to delete it.
+- **Backup & Restore**: Export tasks as JSON via the share sheet and restore them anytime using **Import Backup** in Settings.
+
+---
+
+## Tech Stack
+
+- **Framework**: Expo SDK 58, React Native, TypeScript, Expo Router
+- **Storage**: `expo-sqlite` (native), `localStorage` (Web), `expo-secure-store` (profile & API key)
+- **Voice & Audio**: `expo-speech-recognition`, `expo-speech`
+- **Notifications**: `expo-notifications`
+- **Animations & UI**: `react-native-reanimated`, `@expo/vector-icons`, `@expo-google-fonts/plus-jakarta-sans`
+
+---
 
 ## Getting Started
 
-1. Install dependencies:
-   ```bash
+1. **Install dependencies**
+   ```powershell
+   cd D:\To_Do_app\To_Do_Reminder
    npm install
    ```
-2. Copy `.env.example` to `.env` (optional for local mock mode):
-   ```bash
-   cp .env.example .env
-   ```
-3. Start the Expo dev server:
-   ```bash
+
+2. **Start the app**
+   ```powershell
    npx expo start
    ```
-   - Press `w` for Web, or scan the QR code with **Expo Go** on iOS / Android.
-   - Without OAuth client IDs configured, **Continue with Google** and **Continue with Apple** automatically run in clearly labeled **Mock Mode** so you can test every screen safely in Expo Go.
+   - Press `w` to open in Web browser.
+   - Scan the QR code with Expo Go (note: custom notification sounds and native speech recognition require a Development/Production APK build).
 
-## Configuring Google & Apple Sign-In
+3. **(Optional) Configure Gemini API Key**
+   - Add `EXPO_PUBLIC_GEMINI_API_KEY=your_key` to `.env`, **or** paste your key directly in **Settings → Bring Your Own Key (Gemini AI)**.
 
-### Google Sign-In
-1. Open [Google Cloud Console](https://console.cloud.google.com/) → **APIs & Services** → **Credentials**.
-2. Create OAuth 2.0 Client IDs for **Web**, **iOS** (bundle ID from `app.json`), and **Android** (package name + SHA-1).
-3. Add them to `.env`:
-   ```env
-   EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
-   EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=your-ios-client-id.apps.googleusercontent.com
-   EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=your-android-client-id.apps.googleusercontent.com
-   ```
-4. Restart Expo with `npx expo start -c`.
+---
 
-### Sign in with Apple (iOS)
-1. `expo-apple-authentication` and `ios.usesAppleSignIn: true` are already configured in `app.json`.
-2. In your [Apple Developer](https://developer.apple.com/) account, enable the **Sign in with Apple** capability for your App ID.
-3. Build a development/production iOS build via EAS (`npx eas build --platform ios`) to test native Apple Sign-In on a physical iOS device (Expo Go falls back to Mock Mode if native Apple Sign-In is unavailable).
+## Verification & Testing
 
-## Replacing the Demo Video
-Replace `assets/demo.mp4` with your own MP4 recording; the **Watch Demo** screen automatically picks it up.
+```powershell
+.\node_modules\.bin\tsc.cmd --noEmit
+.\node_modules\.bin\eslint.cmd src
+npm test
+```
+
+---
+
+## Building the Android APK
+
+```powershell
+npm install -g eas-cli
+eas login
+eas build -p android --profile preview
+```

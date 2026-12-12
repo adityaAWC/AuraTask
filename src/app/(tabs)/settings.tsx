@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
+import { LaptopPairingCard } from '@/components/laptop-pairing-card';
 import { Avatar, Button, Card, Chip, Input } from '@/components/ui';
 import { Radius, Spacing, Typography } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
@@ -263,6 +263,9 @@ export default function SettingsScreen() {
             </Text>
           </View>
         </Card>
+
+        {/* Laptop Pairing */}
+        <LaptopPairingCard />
 
         {/* Backup & Restore */}
         <Card style={styles.sectionCard}>

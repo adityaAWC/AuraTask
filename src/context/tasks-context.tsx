@@ -11,6 +11,12 @@ import { Platform } from 'react-native';
 
 import { useAuth } from '@/context/auth-context';
 import {
+  clearPairCode,
+  pollIncomingLaptopTasks,
+  sendReminderToLaptop,
+  syncTasksToLaptop,
+} from '@/services/laptopSync';
+import {
   ACTION_DONE,
   getNotificationsModule,
   notificationService,
@@ -68,12 +74,17 @@ export function TasksProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     tasksRef.current = tasks;
-  }, [tasks]);
+    if (!isLoading) {
+      void syncTasksToLaptop(tasks);
+    }
+  }, [isLoading, tasks]);
 
   const fireReminder = useCallback(
     (task: Task) => {
       setActiveReminder(task);
       void triggerMediumHaptic();
+      // Mirror the reminder to the paired laptop (does nothing if no laptop is paired)
+      void sendReminderToLaptop(task);
       if (voiceRemindersEnabled) {
         void voiceService.speakReminder(task);
       }
@@ -240,6 +251,69 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     void triggerSuccessHaptic();
     return created;
   };
+
+  // Poll laptop-to-phone inbox for tasks created on the paired webpage
+  const seenLaptopIdsRef = useRef<Set<string>>(new Set());
+  const lastLaptopPollRef = useRef<number>(Math.floor(Date.now() / 1000) - 60);
+
+  useEffect(() => {
+    let active = true;
+    const syncFromLaptop = async () => {
+      const incoming = await pollIncomingLaptopTasks(lastLaptopPollRef.current);
+      if (!active || incoming.length === 0) return;
+
+      for (const item of incoming) {
+        if (seenLaptopIdsRef.current.has(item.id)) continue;
+        seenLaptopIdsRef.current.add(item.id);
+        if (item.time >= lastLaptopPollRef.current) {
+          lastLaptopPollRef.current = item.time;
+        }
+        if (item.type === 'create_task') {
+          const dueDate = item.due_date && item.due_date >= getTodayISO() ? item.due_date : getTodayISO();
+          const created = await taskService.create({
+            title: item.title,
+            priority: item.priority,
+            due_date: dueDate,
+            deadline_time: item.deadline_time,
+            reminder_interval_minutes: item.reminder_interval_minutes,
+          });
+          if (!active) return;
+          setTasks((prev) => [created, ...prev]);
+          await notificationService.rescheduleTaskReminders(created);
+        } else if (item.type === 'update_task') {
+          const updated = await taskService.update(item.taskId, {
+            ...(item.title ? { title: item.title } : {}),
+            ...(item.priority ? { priority: item.priority } : {}),
+            ...(item.due_date ? { due_date: item.due_date } : {}),
+            ...(item.deadline_time ? { deadline_time: item.deadline_time } : {}),
+            ...(item.reminder_interval_minutes !== undefined
+              ? { reminder_interval_minutes: item.reminder_interval_minutes }
+              : {}),
+            ...(item.status ? { status: item.status } : {}),
+          });
+          if (!active || !updated) continue;
+          setTasks((prev) => prev.map((t) => (t.id === item.taskId ? updated : t)));
+          await notificationService.rescheduleTaskReminders(updated);
+        } else if (item.type === 'delete_task') {
+          await taskService.remove(item.taskId);
+          await notificationService.cancelTaskReminders(item.taskId);
+          if (!active) return;
+          setTasks((prev) => prev.filter((t) => t.id !== item.taskId));
+        } else if (item.type === 'unpair') {
+          await clearPairCode();
+        }
+      }
+    };
+
+    void syncFromLaptop();
+    const timer = setInterval(() => {
+      void syncFromLaptop();
+    }, 6000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   const updateTask = async (id: string, updates: UpdateTaskInput) => {
     const updated = await taskService.update(id, updates);

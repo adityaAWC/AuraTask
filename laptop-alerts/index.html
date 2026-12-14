@@ -413,8 +413,8 @@
 
         .stats {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 16px;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
             margin-bottom: 20px;
         }
 
@@ -1037,6 +1037,13 @@
                                 </svg></div>
                             <div><b id="statLate">0</b><span>Overdue</span></div>
                         </div>
+                        <div class="card stat">
+                            <div class="ico" style="background:rgba(52,211,153,0.12);color:var(--ok)"><svg class="i" viewBox="0 0 24 24">
+                                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                                    <polyline points="22 4 12 14.01 9 11.01" />
+                                </svg></div>
+                            <div><b id="statDoneToday">0</b><span>Done today</span></div>
+                        </div>
                     </div>
 
                     <div class="grid-2">
@@ -1430,9 +1437,13 @@
             }
 
             function renderStats() {
-                var open = 0, today = 0, late = 0;
+                var open = 0, today = 0, late = 0, doneToday = 0;
                 syncedTasks.forEach(function (t) {
-                    if (t.status === 'done' || t.status === 'dropped') return;
+                    if (t.status === 'done') {
+                        if (t.due_date === todayStr) doneToday++;
+                        return;
+                    }
+                    if (t.status === 'dropped') return;
                     open++;
                     if (t.due_date === todayStr) today++;
                     else if (t.due_date && t.due_date < todayStr) late++;
@@ -1440,6 +1451,7 @@
                 $('statOpen').textContent = open;
                 $('statToday').textContent = today;
                 $('statLate').textContent = late;
+                if ($('statDoneToday')) $('statDoneToday').textContent = doneToday;
             }
 
             var statusFilter = 'all';
@@ -1635,7 +1647,7 @@
                         renderTasks();
                         if (t.id) postInbox({ type: 'delete_task', taskId: t.id });
                     });
-                    actions.appendChild(editBtn); actions.appendChild(delBtn);
+                    actions.appendChild(delBtn);
                     li.appendChild(actions);
                     ul.appendChild(li);
                 });
@@ -1682,10 +1694,9 @@
             });
 
             var deletedIds = {};
-            var lastTasksSyncTime = 0;
+            var lastTasksSyncId = '';
             function pollTasks() {
-                var sinceParam = lastTasksSyncTime > 0 ? String(lastTasksSyncTime) : 'all';
-                fetch(NTFY + '/' + topicFor(code) + '-tasks/json?poll=1&since=' + sinceParam, { cache: 'no-store' })
+                fetch(NTFY + '/' + topicFor(code) + '-tasks/json?poll=1&since=all', { cache: 'no-store' })
                     .then(function (r) { return r.ok ? r.text() : ''; })
                     .then(function (txt) {
                         if (!txt) return;
@@ -1696,8 +1707,8 @@
                                 if (evt.event === 'message' && evt.message) {
                                     var p = JSON.parse(evt.message);
                                     if (p.type === 'tasks_sync' && Array.isArray(p.tasks)) {
-                                        if (evt.time && evt.time <= lastTasksSyncTime) break;
-                                        if (evt.time) lastTasksSyncTime = evt.time;
+                                        if (evt.id && evt.id === lastTasksSyncId) break;
+                                        if (evt.id) lastTasksSyncId = evt.id;
                                         var nowMs = Date.now();
                                         syncedTasks = p.tasks.filter(function (t) {
                                             return !deletedIds[t.id] || (nowMs - deletedIds[t.id] > 30000);

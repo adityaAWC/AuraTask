@@ -261,18 +261,6 @@ export function TaskCard({
                     </Text>
                   </Pressable>
                 )}
-
-                <Pressable
-                  onPress={() => {
-                    void triggerLightHaptic();
-                    onStatusChange(task.id, 'dropped');
-                  }}
-                  style={[styles.actionBtn, { backgroundColor: theme.errorSoft }]}>
-                  <Ionicons name="close-circle-outline" size={14} color={theme.error} />
-                  <Text style={[Typography.caption, { color: theme.error, fontWeight: '700' }]}>
-                    Drop
-                  </Text>
-                </Pressable>
               </View>
             )}
           </View>

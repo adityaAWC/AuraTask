@@ -975,6 +975,15 @@
                     </svg>
                     <span class="lbl">Pairing</span>
                 </button>
+                <button class="nav-btn" data-view="dashboard">
+                    <svg class="i" viewBox="0 0 24 24">
+                        <rect x="3" y="3" width="7" height="9" rx="1" />
+                        <rect x="14" y="3" width="7" height="5" rx="1" />
+                        <rect x="14" y="12" width="7" height="9" rx="1" />
+                        <rect x="3" y="16" width="7" height="5" rx="1" />
+                    </svg>
+                    <span class="lbl">Dashboard</span>
+                </button>
             </nav>
 
             <div class="side-foot">Your phone and this laptop stay linked while this tab is open. Keep it in the
@@ -1076,8 +1085,16 @@
                         </div>
 
                         <div class="card">
-                            <div class="card-head">
-                                <h2>Your tasks</h2><small id="tasksCount">0 tasks</small>
+                            <div class="card-head" style="flex-wrap:wrap;gap:10px">
+                                <h2>Your tasks</h2>
+                                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" id="statusFilters">
+                                    <input id="filterDate" type="date" style="padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:#131726;color:#eceeff;font-size:12px" />
+                                    <button class="btn ghost" data-filter="all" style="padding:5px 10px;font-size:12px;background:#1d224a;color:#eceeff">All</button>
+                                    <button class="btn ghost" data-filter="todo" style="padding:5px 10px;font-size:12px">To Do</button>
+                                    <button class="btn ghost" data-filter="in_progress" style="padding:5px 10px;font-size:12px">In Progress</button>
+                                    <button class="btn ghost" data-filter="done" style="padding:5px 10px;font-size:12px">Done</button>
+                                </div>
+                                <small id="tasksCount">0 tasks</small>
                             </div>
                             <ul class="list" id="tasksList"></ul>
                             <div class="empty" id="tasksEmpty">
@@ -1087,6 +1104,39 @@
                                     </svg></div>
                                 <b>No tasks synced yet</b><span>Open AuraTask on your phone and they will appear
                                     here.</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ================= DASHBOARD ================= -->
+                <section id="view-dashboard" hidden>
+                    <div style="display:grid;grid-template-columns:1.35fr 0.85fr;gap:20px;align-items:start">
+                        <div class="card" id="analyticsCard">
+                            <div class="card-head">
+                                <h2>Completed Tasks by Priority vs. Date</h2>
+                                <small id="analyticsSummary">0 completed • 0 remaining</small>
+                            </div>
+                            <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:12px">
+                                <span style="display:inline-flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:2px;background:#ef4444"></span>Critical</span>
+                                <span style="display:inline-flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:2px;background:#f59e0b"></span>Medium</span>
+                                <span style="display:inline-flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:2px;background:#10b981"></span>Low</span>
+                            </div>
+                            <div id="stackedDateChart" style="display:flex;align-items:flex-end;gap:14px;height:210px;padding:14px 8px 6px;border-bottom:1px solid var(--line);overflow-x:auto"></div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-head">
+                                <h2>Completion Breakdown</h2>
+                                <small id="pieSummary">0% done</small>
+                            </div>
+                            <div style="display:flex;flex-direction:column;align-items:center;gap:16px;padding:12px 0">
+                                <div id="pieChart" style="width:160px;height:160px;border-radius:50%;background:#131726;position:relative;display:grid;place-items:center">
+                                    <div style="width:94px;height:94px;border-radius:50%;background:#0d102b;display:grid;place-items:center;text-align:center">
+                                        <b id="pieCenterPct" style="font-size:20px;color:var(--text)">0%</b>
+                                    </div>
+                                </div>
+                                <div id="pieLegend" style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--muted)"></div>
                             </div>
                         </div>
                     </div>
@@ -1238,12 +1288,13 @@
             var ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I, L, O, 0, 1 (easy to read)
             var NTFY = 'https://ntfy.sh';
             var LS = { code: 'aura_code', sound: 'aura_sound', log: 'aura_history' };
-            var VIEWS = ['tasks', 'reminders', 'pairing'];
-            var TITLES = { tasks: 'Tasks', reminders: 'Reminders', pairing: 'Pairing' };
+            var VIEWS = ['tasks', 'reminders', 'pairing', 'dashboard'];
+            var TITLES = { tasks: 'Tasks', reminders: 'Reminders', pairing: 'Pairing', dashboard: 'Dashboard' };
             var SUBS = {
                 tasks: 'Create tasks here and see what is on your phone.',
                 reminders: 'Reminders that fired on your phone.',
-                pairing: 'Link this laptop to your phone.'
+                pairing: 'Link this laptop to your phone.',
+                dashboard: 'Completed vs. remaining tasks by priority.'
             };
             var ICON = {
                 cal: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
@@ -1311,18 +1362,26 @@
             function pretty(c) { return c.match(/.{4}/g).join('-'); }
             function topicFor(c) { return 'auratask-' + c.toLowerCase(); }
 
-            var oldCode = load(LS.code, '');
-            if (/^[A-Z2-9]{16}$/.test(oldCode)) {
-                try {
-                    fetch(NTFY + '/' + topicFor(oldCode) + '-inbox', {
-                        method: 'POST',
-                        body: JSON.stringify({ type: 'unpair' }),
-                        keepalive: true
-                    });
-                } catch (e) {}
+            var CODE_TS_KEY = 'auratask.code_ts';
+            var code = load(LS.code, '');
+            var codeTs = Number(load(CODE_TS_KEY, '0'));
+            var oneHourMs = 60 * 60 * 1000;
+            if (!/^[A-Z2-9]{16}$/.test(code) || (codeTs > 0 && Date.now() - codeTs > oneHourMs)) {
+                if (/^[A-Z2-9]{16}$/.test(code)) {
+                    try {
+                        fetch(NTFY + '/' + topicFor(code) + '-inbox', {
+                            method: 'POST',
+                            body: JSON.stringify({ type: 'unpair' }),
+                            keepalive: true
+                        });
+                    } catch (e) {}
+                }
+                code = generateCode();
+                save(LS.code, code);
+                save(CODE_TS_KEY, String(Date.now()));
+            } else if (!codeTs) {
+                save(CODE_TS_KEY, String(Date.now()));
             }
-            var code = generateCode();
-            save(LS.code, code);
 
             function renderCode() {
                 var box = $('codeGroups');
@@ -1383,15 +1442,151 @@
                 $('statLate').textContent = late;
             }
 
+            var statusFilter = 'all';
+            var selectedDate = new Date().toISOString().slice(0, 10);
+            if ($('filterDate')) {
+                $('filterDate').value = selectedDate;
+                $('filterDate').addEventListener('change', function () {
+                    selectedDate = $('filterDate').value || '';
+                    renderTasks();
+                });
+            }
+            if ($('filterTodayBtn')) {
+                $('filterTodayBtn').addEventListener('click', function () {
+                    selectedDate = new Date().toISOString().slice(0, 10);
+                    if ($('filterDate')) $('filterDate').value = selectedDate;
+                    renderTasks();
+                });
+            }
+            document.querySelectorAll('#statusFilters button[data-filter]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('#statusFilters button[data-filter]').forEach(function (b) {
+                        b.style.background = 'transparent';
+                        b.style.color = 'var(--muted)';
+                    });
+                    btn.style.background = '#1d224a';
+                    btn.style.color = '#eceeff';
+                    statusFilter = btn.getAttribute('data-filter') || 'all';
+                    renderTasks();
+                });
+            });
+
+            function renderAnalytics() {
+                var doneCount = 0;
+                var progCount = 0;
+                var todoCount = 0;
+                var byDate = {};
+
+                syncedTasks.forEach(function (t) {
+                    var st = t.status || 'todo';
+                    if (st === 'done') {
+                        doneCount++;
+                        var d = t.due_date || 'No date';
+                        if (!byDate[d]) byDate[d] = { high: 0, medium: 0, low: 0 };
+                        var pr = (t.priority === 'high' || t.priority === 'low') ? t.priority : 'medium';
+                        byDate[d][pr]++;
+                    } else if (st === 'in_progress') {
+                        progCount++;
+                    } else if (st !== 'dropped') {
+                        todoCount++;
+                    }
+                });
+
+                var openCount = progCount + todoCount;
+                if ($('analyticsSummary')) {
+                    $('analyticsSummary').textContent = doneCount + ' completed • ' + openCount + ' remaining';
+                }
+
+                // 1. Vertical Stacked Bar Chart: Completed (Priority-wise) vs. Date
+                var chart = $('stackedDateChart');
+                if (chart) {
+                    chart.innerHTML = '';
+                    var dates = Object.keys(byDate).sort().slice(-7);
+                    if (dates.length === 0) {
+                        chart.innerHTML = '<div style="margin:auto;font-size:13px;color:var(--muted)">No completed tasks yet.</div>';
+                    } else {
+                        var maxTotal = 1;
+                        dates.forEach(function (d) {
+                            var sum = byDate[d].high + byDate[d].medium + byDate[d].low;
+                            if (sum > maxTotal) maxTotal = sum;
+                        });
+                        dates.forEach(function (d) {
+                            var row = byDate[d];
+                            var total = row.high + row.medium + row.low;
+                            var col = document.createElement('div');
+                            col.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:6px;min-width:48px;flex:1;height:100%;justify-content:flex-end';
+
+                            var countLbl = document.createElement('span');
+                            countLbl.style.cssText = 'font-size:11px;color:var(--muted)';
+                            countLbl.textContent = String(total);
+
+                            var stack = document.createElement('div');
+                            var barHeightPx = Math.max(12, Math.round((total / maxTotal) * 145));
+                            stack.style.cssText = 'width:32px;height:' + barHeightPx + 'px;border-radius:6px 6px 2px 2px;overflow:hidden;display:flex;flex-direction:column-reverse;background:#131726';
+
+                            [
+                                { count: row.low, color: '#10b981' },
+                                { count: row.medium, color: '#f59e0b' },
+                                { count: row.high, color: '#ef4444' }
+                            ].forEach(function (seg) {
+                                if (seg.count <= 0) return;
+                                var segEl = document.createElement('div');
+                                segEl.style.cssText = 'width:100%;height:' + Math.round((seg.count / total) * 100) + '%;background:' + seg.color;
+                                stack.appendChild(segEl);
+                            });
+
+                            var dateLbl = document.createElement('span');
+                            dateLbl.style.cssText = 'font-size:11px;color:var(--muted)';
+                            dateLbl.textContent = d.slice(5);
+
+                            col.appendChild(countLbl);
+                            col.appendChild(stack);
+                            col.appendChild(dateLbl);
+                            chart.appendChild(col);
+                        });
+                    }
+                }
+
+                // 2. Pie / Donut Chart: Done vs. In Progress vs. To Do
+                var totalTasks = doneCount + progCount + todoCount;
+                var donePct = totalTasks > 0 ? Math.round((doneCount / totalTasks) * 100) : 0;
+                var progPct = totalTasks > 0 ? Math.round((progCount / totalTasks) * 100) : 0;
+                if ($('pieSummary')) $('pieSummary').textContent = donePct + '% done';
+                if ($('pieCenterPct')) $('pieCenterPct').textContent = donePct + '%';
+                if ($('pieChart')) {
+                    if (totalTasks === 0) {
+                        $('pieChart').style.background = '#131726';
+                    } else {
+                        var p1 = donePct;
+                        var p2 = donePct + progPct;
+                        $('pieChart').style.background = 'conic-gradient(#34d399 0% ' + p1 + '%, #fbbf24 ' + p1 + '% ' + p2 + '%, #7c83ff ' + p2 + '% 100%)';
+                    }
+                }
+                if ($('pieLegend')) {
+                    $('pieLegend').innerHTML =
+                        '<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:#34d399"></span>Done (' + doneCount + ')</span>' +
+                        '<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:#fbbf24"></span>In Progress (' + progCount + ')</span>' +
+                        '<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:#7c83ff"></span>To Do (' + todoCount + ')</span>';
+                }
+            }
+
             function renderTasks() {
                 save(TASKS_LS_KEY, JSON.stringify(syncedTasks));
+                renderAnalytics();
                 var ul = $('tasksList');
                 ul.innerHTML = '';
-                $('tasksEmpty').hidden = syncedTasks.length > 0;
-                $('tasksCount').textContent = syncedTasks.length + (syncedTasks.length === 1 ? ' task' : ' tasks');
+                var filtered = sortedTasks().filter(function (t) {
+                    var st = t.status || 'todo';
+                    if (statusFilter === 'done') return st === 'done';
+                    if (selectedDate && t.due_date !== selectedDate) return false;
+                    if (statusFilter === 'all') return true;
+                    return st === statusFilter;
+                });
+                $('tasksEmpty').hidden = filtered.length > 0;
+                $('tasksCount').textContent = filtered.length + (filtered.length === 1 ? ' task' : ' tasks');
                 renderStats();
 
-                sortedTasks().forEach(function (t) {
+                filtered.forEach(function (t) {
                     var pr = t.priority || 'medium';
                     var finished = t.status === 'done' || t.status === 'dropped';
                     var li = el('li', 'task' + (finished ? ' done' : ''));
@@ -1410,14 +1605,28 @@
                     main.appendChild(meta);
                     li.appendChild(main);
 
-                    if (t.status === 'done') li.appendChild(el('span', 'badge done', 'Done'));
-                    else if (t.status === 'dropped') li.appendChild(el('span', 'badge', 'Dropped'));
-                    else li.appendChild(el('span', 'badge ' + pr, pr === 'high' ? 'Critical' : pr === 'low' ? 'Low' : 'Medium'));
+                    var st = t.status || 'todo';
+                    var statusBtn = el('button', 'badge ' + (st === 'done' ? 'done' : pr), st === 'done' ? 'Done' : st === 'in_progress' ? 'In Progress' : 'To Do');
+                    statusBtn.style.cursor = st === 'done' ? 'default' : 'pointer';
+                    statusBtn.style.border = 'none';
+                    if (st !== 'done') {
+                        statusBtn.title = 'Click to advance status';
+                        statusBtn.addEventListener('click', function () {
+                            var next = st === 'todo' ? 'in_progress' : 'done';
+                            t.status = next;
+                            renderTasks();
+                            if (t.id) postInbox({ type: 'update_task', taskId: t.id, status: next });
+                        });
+                    }
+                    li.appendChild(statusBtn);
 
                     var taskId = t.id || ('local-' + (t.title || ''));
                     var actions = el('div', 'task-actions');
-                    var editBtn = el('button', 'icon-btn'); editBtn.innerHTML = ICON.edit; editBtn.title = 'Edit'; editBtn.setAttribute('aria-label', 'Edit task');
-                    editBtn.addEventListener('click', function () { openEdit(Object.assign({}, t, { id: taskId })); });
+                    if (st !== 'done') {
+                        var editBtn = el('button', 'icon-btn'); editBtn.innerHTML = ICON.edit; editBtn.title = 'Edit'; editBtn.setAttribute('aria-label', 'Edit task');
+                        editBtn.addEventListener('click', function () { openEdit(Object.assign({}, t, { id: taskId })); });
+                        actions.appendChild(editBtn);
+                    }
                     var delBtn = el('button', 'icon-btn danger'); delBtn.innerHTML = ICON.trash; delBtn.title = 'Delete'; delBtn.setAttribute('aria-label', 'Delete task');
                     delBtn.addEventListener('click', function () {
                         if (!window.confirm('Delete "' + (t.title || 'this task') + '"?')) return;

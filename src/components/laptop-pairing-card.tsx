@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, ToastAndroid, View } from 'react-native';
 
 import { Radius, Spacing, Typography } from '@/constants/theme';
 import { useTasks } from '@/context/tasks-context';
@@ -22,12 +22,22 @@ export function LaptopPairingCard() {
     const [message, setMessage] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
 
+    const showPhoneToast = (msg: string) => {
+        if (Platform.OS === 'android') {
+            ToastAndroid.show(msg, ToastAndroid.SHORT);
+        } else {
+            Alert.alert('Laptop Pairing', msg);
+        }
+    };
+
     useEffect(() => {
         const check = () => {
             void getPairCode().then((code) => {
                 setPaired((prev) => {
                     if (prev && !code) {
-                        setMessage('Laptop code changed. Enter the new 16-character code.');
+                        const msg = 'Laptop disconnected. Enter the new 16-character code.';
+                        setMessage(msg);
+                        showPhoneToast(msg);
                     }
                     return Boolean(code);
                 });
@@ -47,7 +57,8 @@ export function LaptopPairingCard() {
         await setPairCode(code);
         setPaired(true);
         setInput('');
-        setMessage('Paired! Syncing tasks to your laptop...');
+        setMessage('Connected! Syncing tasks to your laptop...');
+        showPhoneToast('Laptop connected!');
         void syncTasksToLaptop(tasks);
     };
 
@@ -58,7 +69,9 @@ export function LaptopPairingCard() {
             message: 'Test alert from your phone',
         });
         setBusy(false);
-        setMessage(ok ? 'Sent. Check your laptop.' : 'Could not reach the server.');
+        const msg = ok ? 'Connected: Test sent to laptop.' : 'Not connected: Could not reach laptop.';
+        setMessage(msg);
+        showPhoneToast(msg);
     };
 
     const handleUnpair = async () => {
